@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import '../menu.dart';
 import './../Models/Category.dart';
 import './../Screens/listNewsByCategorie.dart';
+import './../Services/api_service.dart';
 
 class CategoriesListNewsBySection extends StatefulWidget {
   final String sectionKey;
@@ -24,6 +25,9 @@ class CategoriesListNewsBySectionState
 
   bool hasError = false; // 🔥 NEW
 
+  bool isLoading = true;
+  String? errorMessage;
+
   @override
   void initState() {
     super.initState();
@@ -33,6 +37,7 @@ class CategoriesListNewsBySectionState
 ////////////////////////////////////////////////////////////
   /// 🔥 API CALL
 ////////////////////////////////////////////////////////////
+
   Future<List<Category>> fetchCategories() async {
     setState(() {
       hasError = false; // reset error
