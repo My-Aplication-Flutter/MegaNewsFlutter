@@ -3,11 +3,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../menu.dart';
 import './../Models/Category.dart';
-import './../Screens/listNewsByCategorie.dart'; // adapte le chemin si besoin
+import './../Screens/listNewsByCategorie.dart';
 
-////////////////////////////////////////////////////////////
-/// 🔥 PAGE
-////////////////////////////////////////////////////////////
 class CategoriesListNewsBySection extends StatefulWidget {
   final String sectionKey;
 
@@ -25,6 +22,8 @@ class CategoriesListNewsBySectionState
     extends State<CategoriesListNewsBySection> {
   late Future<List<Category>> futureCategories;
 
+  bool hasError = false; // 🔥 NEW
+
   @override
   void initState() {
     super.initState();
@@ -35,30 +34,50 @@ class CategoriesListNewsBySectionState
   /// 🔥 API CALL
 ////////////////////////////////////////////////////////////
   Future<List<Category>> fetchCategories() async {
-    final response = await http.post(
-      Uri.parse(
-          'https://backend-node-js-mega-news-mobile-six.vercel.app/api/gestion_app/getListeCategoriesBySection'),
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: json.encode({
-        "nom_section": widget.sectionKey, // 🔥 dynamique
-      }),
-    );
+    setState(() {
+      hasError = false; // reset error
+    });
 
-    if (response.statusCode == 200) {
-      final decoded = json.decode(response.body);
+    try {
+      final response = await http.post(
+        Uri.parse(
+            'https://backend-node-js-mega-news-mobile-six.vercel.app/api/gestion_app/getListeCategoriesBySection'),
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: json.encode({
+          "nom_section": widget.sectionKey,
+        }),
+      );
 
-      if (decoded['reponse'] == true) {
-        final List data = decoded['data'];
+      if (response.statusCode == 200) {
+        final decoded = json.decode(response.body);
 
-        return data.map((json) => Category.fromJson(json)).toList();
+        if (decoded['reponse'] == true) {
+          final List data = decoded['data'];
+
+          return data.map((json) => Category.fromJson(json)).toList();
+        } else {
+          return [];
+        }
       } else {
-        return [];
+        throw Exception('Erreur serveur');
       }
-    } else {
-      throw Exception('Erreur serveur');
+    } catch (e) {
+      setState(() {
+        hasError = true; // 🔥 trigger FAB
+      });
+      rethrow;
     }
+  }
+
+////////////////////////////////////////////////////////////
+  /// 🔥 RELOAD
+////////////////////////////////////////////////////////////
+  void reload() {
+    setState(() {
+      futureCategories = fetchCategories();
+    });
   }
 
 ////////////////////////////////////////////////////////////
@@ -78,9 +97,21 @@ class CategoriesListNewsBySectionState
       ),
       drawer: const SideMenu(),
 
-      ////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////
+      /// 🔥 FAB (VISIBLE SI ERREUR)
+////////////////////////////////////////////////////////////
+      floatingActionButton: hasError
+          ? FloatingActionButton.extended(
+              onPressed: reload,
+              backgroundColor: Colors.deepPurple,
+              icon: const Icon(Icons.refresh),
+              label: const Text("Réessayer"),
+            )
+          : null,
+
+////////////////////////////////////////////////////////////
       /// 🔥 BODY
-      ////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////
       body: FutureBuilder<List<Category>>(
         future: futureCategories,
         builder: (context, snapshot) {
@@ -92,7 +123,19 @@ class CategoriesListNewsBySectionState
           /// ERROR
           if (snapshot.hasError) {
             return Center(
-              child: Text('Erreur: ${snapshot.error}'),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: const [
+                  Icon(Icons.error_outline, size: 60, color: Colors.redAccent),
+                  SizedBox(height: 16),
+                  Text(
+                    "Erreur de chargement",
+                    style: TextStyle(fontSize: 18),
+                  ),
+                  SizedBox(height: 8),
+                  Text("Clique sur le bouton pour réessayer"),
+                ],
+              ),
             );
           }
 
@@ -105,9 +148,9 @@ class CategoriesListNewsBySectionState
 
           final categories = snapshot.data!;
 
-          ////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////
           /// 🔥 LIST UI
-          ////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////
           return ListView.builder(
             padding: const EdgeInsets.all(12),
             itemCount: categories.length,
@@ -122,9 +165,8 @@ class CategoriesListNewsBySectionState
                       builder: (context) => NewsByCategoryPage(
                         sectionKey: widget.sectionKey,
                         themeKey: category.key,
-                        provider:
-                            "01net.com", // 🔥 tu peux rendre ça dynamique plus tard
-                        keyCategorie: "securite", // 🔥 idem (ou category.key)
+                        provider: "01net.com",
+                        keyCategorie: "securite",
                       ),
                     ),
                   );

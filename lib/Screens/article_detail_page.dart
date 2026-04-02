@@ -1,35 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-
-////////////////////////////////////////////////////////////
-/// 🔥 MODEL
-////////////////////////////////////////////////////////////
-class ArticleDetail {
-  final String titre;
-  final String image;
-  final String time;
-  final String author;
-  final List<dynamic> childrenDom;
-
-  ArticleDetail({
-    required this.titre,
-    required this.image,
-    required this.time,
-    required this.author,
-    required this.childrenDom,
-  });
-
-  factory ArticleDetail.fromJson(Map<String, dynamic> json) {
-    return ArticleDetail(
-      titre: json['titre'] ?? '',
-      image: json['image'] ?? '',
-      time: json['time'] ?? '',
-      author: json['author'] ?? '',
-      childrenDom: json['childrenDom'] ?? [],
-    );
-  }
-}
+import './../Models/ArticleDetail.dart';
+import 'article_skeleton.dart';
 
 ////////////////////////////////////////////////////////////
 /// 🔥 PAGE
@@ -137,10 +110,10 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text("Article"),
-        backgroundColor: Colors.black,
+        backgroundColor: Colors.white,
       ),
       body: isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const ArticleSkeleton()
           : article == null
               ? const Center(child: Text("Erreur chargement"))
               : SingleChildScrollView(

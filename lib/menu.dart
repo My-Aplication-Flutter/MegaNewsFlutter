@@ -1,5 +1,39 @@
 import 'package:flutter/material.dart';
+import './Screens/CategoriesListNewsBySection.dart'; // adapte le chemin si besoin
 
+////////////////////////////////////////////////////////////
+/// 🔥 MODEL SECTION
+////////////////////////////////////////////////////////////
+class Section {
+  final String key;
+  final String value;
+  final String activation;
+
+  Section({
+    required this.key,
+    required this.value,
+    required this.activation,
+  });
+}
+
+////////////////////////////////////////////////////////////
+/// 🔥 DATA (DYNAMIQUE)
+////////////////////////////////////////////////////////////
+final List<Section> sections = [
+  Section(
+      key: "international_politique",
+      value: "INTERNATIONAL/POLITIQUE",
+      activation: "1"),
+  Section(key: "informatique", value: "INFORMATIQUE", activation: "1"),
+  Section(key: "science", value: "SCIENCE", activation: "1"),
+  Section(key: "criminalite", value: "CRIMINALITÉ", activation: "1"),
+  Section(key: "crypto_monnaie", value: "CRYPTO MONNAIE", activation: "1"),
+  Section(key: "News-Arabic", value: "أخبار و مقالات", activation: "1"),
+];
+
+////////////////////////////////////////////////////////////
+/// 🔥 SIDE MENU
+////////////////////////////////////////////////////////////
 class SideMenu extends StatelessWidget {
   const SideMenu({super.key});
 
@@ -8,7 +42,9 @@ class SideMenu extends StatelessWidget {
     return Drawer(
       child: Column(
         children: [
-          // HEADER avec dégradé moderne
+          ////////////////////////////////////////////////////////////
+          /// 🔥 HEADER
+          ////////////////////////////////////////////////////////////
           DrawerHeader(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
@@ -18,14 +54,11 @@ class SideMenu extends StatelessWidget {
               ),
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                CircleAvatar(
+                const CircleAvatar(
                   radius: 40,
-                  backgroundImage: const NetworkImage(
-                    'https://i.postimg.cc/DZ0yxfQK/user.png',
-                  ),
-                  backgroundColor: Colors.white,
+                  backgroundImage:
+                      NetworkImage('https://i.postimg.cc/DZ0yxfQK/user.png'),
                 ),
                 const SizedBox(width: 16),
                 Column(
@@ -50,46 +83,49 @@ class SideMenu extends StatelessWidget {
             ),
           ),
 
-          // LISTE animée avec Cards
+          ////////////////////////////////////////////////////////////
+          /// 🔥 MENU
+          ////////////////////////////////////////////////////////////
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(8),
               children: [
-                _buildAnimatedMenuCard(
+                ////////////////////////////////////////////////////////
+                /// ACCUEIL
+                ////////////////////////////////////////////////////////
+                _buildMenuCard(
                   context,
                   icon: Icons.home,
                   color: Colors.teal,
                   title: 'Accueil',
-                  route: '/',
+                  onTap: () {
+                    Navigator.pop(context);
+                  },
                 ),
-                _buildAnimatedMenuCard(
-                  context,
-                  icon: Icons.menu_book,
-                  color: Colors.blue,
-                  title: 'Livres',
-                  route: '/Livres',
-                ),
-                _buildAnimatedMenuCard(
-                  context,
-                  icon: Icons.chrome_reader_mode,
-                  color: Colors.deepPurple,
-                  title: 'Magazines',
-                  route: '/Magazines',
-                ),
-                _buildAnimatedMenuCard(
-                  context,
-                  icon: Icons.favorite,
-                  color: Colors.redAccent,
-                  title: 'Favoris Livres',
-                  route: '/FavorisLivres',
-                ),
-                _buildAnimatedMenuCard(
-                  context,
-                  icon: Icons.favorite_border,
-                  color: Colors.pinkAccent,
-                  title: 'Favoris Magazines',
-                  route: '/FavorisMagazines',
-                ),
+
+                ////////////////////////////////////////////////////////
+                /// 🔥 SECTIONS DYNAMIQUES
+                ////////////////////////////////////////////////////////
+                ...sections.where((s) => s.activation == "1").map((section) {
+                  return _buildMenuCard(
+                    context,
+                    icon: _getIcon(section.key),
+                    color: _getColor(section.key),
+                    title: section.value,
+                    onTap: () {
+                      Navigator.pop(context); // 🔥 ferme menu
+
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => CategoriesListNewsBySection(
+                            sectionKey: section.key,
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                }).toList(),
               ],
             ),
           ),
@@ -98,21 +134,21 @@ class SideMenu extends StatelessWidget {
     );
   }
 
-// Widget réutilisable pour un item animé
-  Widget _buildAnimatedMenuCard(
+////////////////////////////////////////////////////////////
+  /// 🔥 CARD MENU
+////////////////////////////////////////////////////////////
+  Widget _buildMenuCard(
     BuildContext context, {
     required IconData icon,
     required Color color,
     required String title,
-    required String route,
+    required VoidCallback onTap,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          Navigator.pushNamed(context, route);
-        },
+        onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 250),
           curve: Curves.easeInOut,
@@ -151,5 +187,49 @@ class SideMenu extends StatelessWidget {
         ),
       ),
     );
+  }
+
+////////////////////////////////////////////////////////////
+  /// 🔥 ICONS PAR SECTION
+////////////////////////////////////////////////////////////
+  static IconData _getIcon(String key) {
+    switch (key) {
+      case 'international_politique':
+        return Icons.public;
+      case 'informatique':
+        return Icons.computer;
+      case 'science':
+        return Icons.science;
+      case 'criminalite':
+        return Icons.gavel;
+      case 'crypto_monnaie':
+        return Icons.currency_bitcoin;
+      case 'News-Arabic':
+        return Icons.language;
+      default:
+        return Icons.category;
+    }
+  }
+
+////////////////////////////////////////////////////////////
+  /// 🔥 COULEURS PAR SECTION
+////////////////////////////////////////////////////////////
+  static Color _getColor(String key) {
+    switch (key) {
+      case 'international_politique':
+        return Colors.blue;
+      case 'informatique':
+        return Colors.indigo;
+      case 'science':
+        return Colors.green;
+      case 'criminalite':
+        return Colors.red;
+      case 'crypto_monnaie':
+        return Colors.orange;
+      case 'News-Arabic':
+        return Colors.teal;
+      default:
+        return Colors.grey;
+    }
   }
 }

@@ -1,5 +1,5 @@
-name: meganews
-description: A new Flutter project.
+name: MegaNews
+description: Lecteur flux informations web.
 publish_to: 'none'
 
 version: 1.0.0+1
@@ -19,6 +19,7 @@ dependencies:
   flutter_secure_storage: ^9.2.2
   permission_handler: ^12.0.1
   shared_preferences: ^2.2.2  
+  shimmer: ^3.0.0
 
 
 dev_dependencies:
