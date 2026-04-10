@@ -22,4 +22,15 @@ class ArticleDetail {
       childrenDom: json['childrenDom'] ?? [],
     );
   }
+
+  // ✅ AJOUT CRITIQUE
+  Map<String, dynamic> toJson() {
+    return {
+      'titre': titre,
+      'image': image,
+      'time': time,
+      'author': author,
+      'childrenDom': childrenDom,
+    };
+  }
 }

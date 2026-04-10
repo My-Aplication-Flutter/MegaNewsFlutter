@@ -1,28 +1,15 @@
 import 'package:flutter/material.dart';
-import './Screens/CategoriesListNewsBySection.dart'; // adapte le chemin si besoin
+import 'package:shared_preferences/shared_preferences.dart';
+import './Screens/CategoriesListNewsBySection.dart';
+import './Screens/FavorisArticles.dart';
+import './Models/Section.dart';
+import './Screens/FavorisArticles.dart';
+import './Screens/ArticlesOffLine.dart';
 
-////////////////////////////////////////////////////////////
-/// 🔥 MODEL SECTION
-////////////////////////////////////////////////////////////
-class Section {
-  final String key;
-  final String value;
-  final String activation;
-
-  Section({
-    required this.key,
-    required this.value,
-    required this.activation,
-  });
-}
-
-////////////////////////////////////////////////////////////
-/// 🔥 DATA (DYNAMIQUE)
-////////////////////////////////////////////////////////////
 final List<Section> sections = [
   Section(
       key: "international_politique",
-      value: "INTERNATIONAL/POLITIQUE",
+      value: "MONDE / POLITIQUE",
       activation: "1"),
   Section(key: "informatique", value: "INFORMATIQUE", activation: "1"),
   Section(key: "science", value: "SCIENCE", activation: "1"),
@@ -31,101 +18,312 @@ final List<Section> sections = [
   Section(key: "News-Arabic", value: "أخبار و مقالات", activation: "1"),
 ];
 
-////////////////////////////////////////////////////////////
-/// 🔥 SIDE MENU
-////////////////////////////////////////////////////////////
-class SideMenu extends StatelessWidget {
+class SideMenu extends StatefulWidget {
   const SideMenu({super.key});
 
   @override
+  State<SideMenu> createState() => _SideMenuState();
+}
+
+class _SideMenuState extends State<SideMenu> {
+  String? selectedKey;
+  final Set<String> expandedSections = {'account', 'categories', 'system'};
+
+  int favoritesCount = 0;
+  final String favKey = "favorites_articles";
+
+  @override
+  void initState() {
+    super.initState();
+    loadFavoritesCount();
+  }
+
+  Future<void> loadFavoritesCount() async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getStringList(favKey) ?? [];
+
+    setState(() {
+      favoritesCount = stored.length;
+    });
+  }
+
+  Future<void> _logout() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+
+    if (!mounted) return;
+
+    /*  Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (context) => const LoginPage()),
+      (route) => false,
+    );*/
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Drawer(
-      child: Column(
-        children: [
-          ////////////////////////////////////////////////////////////
-          /// 🔥 HEADER
-          ////////////////////////////////////////////////////////////
-          DrawerHeader(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Colors.teal, Colors.green],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+      width: 340,
+      backgroundColor: const Color(0xFFF6F7FB),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.only(
+          topRight: Radius.circular(28),
+          bottomRight: Radius.circular(28),
+        ),
+      ),
+      child: SafeArea(
+        child: Column(
+          children: [
+            _buildHeader(context),
+            Expanded(
+              child: ListView(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                children: [
+                  _sectionLabel("Navigation", theme),
+                  _buildSimpleItem(
+                    context,
+                    icon: Icons.home_rounded,
+                    color: Colors.blue,
+                    title: 'Accueil',
+                    subtitle: 'Retour à la page principale',
+                    selected: selectedKey == 'home',
+                    onTap: () {
+                      setState(() => selectedKey = 'home');
+                      Navigator.pop(context);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  _buildExpansionSection(
+                    context,
+                    keyId: 'account',
+                    title: 'Mon compte',
+                    icon: Icons.manage_accounts_rounded,
+                    color: const Color(0xFF7C3AED),
+                    children: [
+                      _buildSimpleItem(
+                        context,
+                        icon: Icons.person_rounded,
+                        color: const Color(0xFF7C3AED),
+                        title: 'Mon profil',
+                        subtitle: 'Gérer mes informations',
+                        selected: selectedKey == 'profile',
+                        onTap: () {
+                          setState(() => selectedKey = 'profile');
+                          Navigator.pop(context);
+                          /* Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>  const ProfilePage(),
+                            ),
+                          );*/
+                        },
+                      ),
+                      _buildSimpleItem(
+                        context,
+                        icon: Icons.download_rounded,
+                        color: const Color(0xFF0EA5A5),
+                        title: 'Articles hors ligne',
+                        subtitle: 'Lire sans connexion',
+                        badge: '4',
+                        selected: selectedKey == 'offline',
+                        onTap: () {
+                          setState(() => selectedKey = 'offline');
+                          Navigator.pop(context);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const ListeArticlesHorsLignePage(), //
+                            ),
+                          );
+                        },
+                      ),
+                      _buildSimpleItem(
+                        context,
+                        icon: Icons.favorite_rounded,
+                        color: const Color(0xFFEC4899),
+                        title: 'Articles favoris',
+                        subtitle: 'Articles sauvegardés',
+                        badge: favoritesCount > 0
+                            ? favoritesCount.toString()
+                            : null,
+                        selected: selectedKey == 'favorites',
+                        onTap: () async {
+                          setState(() => selectedKey = 'favorites');
+                          Navigator.pop(context);
+
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const FavoritesArticlesPage(),
+                            ),
+                          );
+
+                          // 🔥 refresh après retour
+                          loadFavoritesCount();
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _buildExpansionSection(
+                    context,
+                    keyId: 'categories',
+                    title: 'Catégories',
+                    icon: Icons.category_rounded,
+                    color: const Color(0xFF0F766E),
+                    children: [
+                      ...sections.where((s) => s.activation == "1").map(
+                            (section) => _buildSimpleItem(
+                              context,
+                              icon: _getIcon(section.key),
+                              color: _getColor(section.key),
+                              title: section.value,
+                              subtitle: "Voir les articles",
+                              selected: selectedKey == section.key,
+                              onTap: () {
+                                setState(() => selectedKey = section.key);
+                                Navigator.pop(context);
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        CategoriesListNewsBySection(
+                                      sectionKey: section.key,
+                                      sectionValue: section.value,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _buildExpansionSection(
+                    context,
+                    keyId: 'system',
+                    title: 'Système',
+                    icon: Icons.settings_rounded,
+                    color: const Color(0xFF6B7280),
+                    children: [
+                      _buildSimpleItem(
+                        context,
+                        icon: Icons.settings_rounded,
+                        color: const Color(0xFF6B7280),
+                        title: 'Paramètres',
+                        subtitle: 'Langue, thème, préférences',
+                        selected: selectedKey == 'settings',
+                        onTap: () {
+                          setState(() => selectedKey = 'settings');
+                          Navigator.pop(context);
+                          /* Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const SettingsPage(),
+                            ),
+                          );*/
+                        },
+                      ),
+                      _buildSimpleItem(
+                        context,
+                        icon: Icons.logout_rounded,
+                        color: const Color(0xFFDC2626),
+                        title: 'Déconnexion',
+                        subtitle: 'Fermer la session utilisateur',
+                        selected: selectedKey == 'logout',
+                        onTap: () async {
+                          setState(() => selectedKey = 'logout');
+                          Navigator.pop(context);
+
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: const Text('Déconnexion'),
+                              content: const Text(
+                                'Voulez-vous vraiment vous déconnecter ?',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, false),
+                                  child: const Text('Annuler'),
+                                ),
+                                ElevatedButton(
+                                  onPressed: () => Navigator.pop(context, true),
+                                  child: const Text('Déconnecter'),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (confirm == true) {
+                            await _logout();
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            child: Row(
-              children: [
-                const CircleAvatar(
-                  radius: 40,
-                  backgroundImage:
-                      NetworkImage('https://i.postimg.cc/DZ0yxfQK/user.png'),
-                ),
-                const SizedBox(width: 16),
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
-                    Text(
-                      'Bienvenue 👋',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    Text(
-                      'Menu principal',
-                      style: TextStyle(color: Colors.white70, fontSize: 14),
-                    ),
-                  ],
-                ),
-              ],
+            _buildFooter(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF0F766E), Color(0xFF14B8A6)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.18),
+              shape: BoxShape.circle,
+            ),
+            child: const CircleAvatar(
+              radius: 30,
+              backgroundImage:
+                  NetworkImage('https://i.postimg.cc/DZ0yxfQK/user.png'),
+              backgroundColor: Colors.white,
             ),
           ),
-
-          ////////////////////////////////////////////////////////////
-          /// 🔥 MENU
-          ////////////////////////////////////////////////////////////
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(8),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ////////////////////////////////////////////////////////
-                /// ACCUEIL
-                ////////////////////////////////////////////////////////
-                _buildMenuCard(
-                  context,
-                  icon: Icons.home,
-                  color: Colors.teal,
-                  title: 'Accueil',
-                  onTap: () {
-                    Navigator.pop(context);
-                  },
+                Text(
+                  'Bienvenue 👋',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
                 ),
-
-                ////////////////////////////////////////////////////////
-                /// 🔥 SECTIONS DYNAMIQUES
-                ////////////////////////////////////////////////////////
-                ...sections.where((s) => s.activation == "1").map((section) {
-                  return _buildMenuCard(
-                    context,
-                    icon: _getIcon(section.key),
-                    color: _getColor(section.key),
-                    title: section.value,
-                    onTap: () {
-                      Navigator.pop(context); // 🔥 ferme menu
-
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => CategoriesListNewsBySection(
-                            sectionKey: section.key,
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                }).toList(),
+                SizedBox(height: 4),
+                Text(
+                  'Une navigation claire et rapide',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.white70,
+                  ),
+                ),
               ],
             ),
           ),
@@ -134,102 +332,270 @@ class SideMenu extends StatelessWidget {
     );
   }
 
-////////////////////////////////////////////////////////////
-  /// 🔥 CARD MENU
-////////////////////////////////////////////////////////////
-  Widget _buildMenuCard(
+  Widget _sectionLabel(String text, ThemeData theme) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 6, bottom: 10, top: 6),
+      child: Text(
+        text.toUpperCase(),
+        style: theme.textTheme.labelSmall?.copyWith(
+          letterSpacing: 1.2,
+          fontWeight: FontWeight.w700,
+          color: Colors.grey.shade600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpansionSection(
     BuildContext context, {
+    required String keyId,
+    required String title,
     required IconData icon,
     required Color color,
-    required String title,
-    required VoidCallback onTap,
+    required List<Widget> children,
   }) {
+    final isExpanded = expandedSections.contains(keyId);
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeInOut,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: color.withOpacity(0.2),
-                blurRadius: 8,
-                offset: const Offset(0, 4),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            key: PageStorageKey<String>(keyId),
+            initiallyExpanded: isExpanded,
+            onExpansionChanged: (expanded) {
+              setState(() {
+                if (expanded) {
+                  expandedSections.add(keyId);
+                } else {
+                  expandedSections.remove(keyId);
+                }
+              });
+            },
+            tilePadding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            collapsedShape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            leading: Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(14),
               ),
-            ],
-          ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: color.withOpacity(0.15),
-                child: Icon(icon, color: color),
+              child: Icon(icon, color: color, size: 24),
+            ),
+            title: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF111827),
               ),
-              const SizedBox(width: 16),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.grey.shade800,
-                ),
+            ),
+            subtitle: Text(
+              keyId == 'account'
+                  ? 'Profil, favoris et hors ligne'
+                  : keyId == 'system'
+                      ? 'Paramètres et session'
+                      : 'Parcourir les rubriques',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: Colors.grey.shade600,
               ),
-              const Spacer(),
-              Icon(Icons.arrow_forward_ios,
-                  size: 18, color: Colors.grey.shade500),
-            ],
+            ),
+            trailing: AnimatedRotation(
+              turns: isExpanded ? 0.5 : 0.0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeInOut,
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: color,
+                size: 28,
+              ),
+            ),
+            children: children,
           ),
         ),
       ),
     );
   }
 
-////////////////////////////////////////////////////////////
-  /// 🔥 ICONS PAR SECTION
-////////////////////////////////////////////////////////////
+  Widget _buildSimpleItem(
+    BuildContext context, {
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required bool selected,
+    required VoidCallback onTap,
+    String? badge,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeInOut,
+        decoration: BoxDecoration(
+          color: selected ? color.withOpacity(0.08) : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? color.withOpacity(0.28) : Colors.grey.shade200,
+            width: 1,
+          ),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: selected ? color : color.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      icon,
+                      color: selected ? Colors.white : color,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? color : const Color(0xFF111827),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                            fontSize: 12.3,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (badge != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: color.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        badge,
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: selected ? color : Colors.grey.shade400,
+                    size: 24,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFooter(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.grey.shade200),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.newspaper_rounded,
+                color: Colors.grey.shade700, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Navigation premium avec paramètres et sécurité',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.grey.shade700,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   static IconData _getIcon(String key) {
     switch (key) {
       case 'international_politique':
-        return Icons.public;
+        return Icons.public_rounded;
       case 'informatique':
-        return Icons.computer;
+        return Icons.computer_rounded;
       case 'science':
-        return Icons.science;
+        return Icons.science_rounded;
       case 'criminalite':
-        return Icons.gavel;
+        return Icons.gavel_rounded;
       case 'crypto_monnaie':
-        return Icons.currency_bitcoin;
+        return Icons.currency_bitcoin_rounded;
       case 'News-Arabic':
-        return Icons.language;
+        return Icons.language_rounded;
       default:
-        return Icons.category;
+        return Icons.category_rounded;
     }
   }
 
-////////////////////////////////////////////////////////////
-  /// 🔥 COULEURS PAR SECTION
-////////////////////////////////////////////////////////////
   static Color _getColor(String key) {
     switch (key) {
       case 'international_politique':
-        return Colors.blue;
+        return const Color(0xFF2563EB);
       case 'informatique':
-        return Colors.indigo;
+        return const Color(0xFF4F46E5);
       case 'science':
-        return Colors.green;
+        return const Color(0xFF16A34A);
       case 'criminalite':
-        return Colors.red;
+        return const Color(0xFFDC2626);
       case 'crypto_monnaie':
-        return Colors.orange;
+        return const Color(0xFFF59E0B);
       case 'News-Arabic':
-        return Colors.teal;
+        return const Color(0xFF0F766E);
       default:
-        return Colors.grey;
+        return const Color(0xFF6B7280);
     }
   }
 }

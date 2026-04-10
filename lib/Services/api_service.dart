@@ -68,4 +68,71 @@ class ApiService {
       throw Exception('Erreur réseau ou serveur: $e');
     }
   }
+
+  static Future<List> fetchProvidersByTheme(
+      {required String sectionKey, required String themeKey}) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/getListeProvidersByTheme'),
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: json.encode({
+              "key_section": sectionKey,
+              "key_theme": themeKey,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      final decoded = json.decode(response.body);
+
+      if (response.statusCode == 200 && decoded['reponse'] == true) {
+        final List data = decoded['data'];
+
+        // return data.map((json) => Category.fromJson(json)).toList();
+        return data;
+      } else {
+        throw Exception(decoded['message'] ?? 'Erreur API');
+      }
+    } catch (e) {
+      throw Exception('Erreur réseau ou serveur: $e');
+    }
+  }
+
+  static Future<List> fetchArticlesByProvider(
+      {required String sectionKey,
+      required String themeKey,
+      required String provider,
+      required num currentPage}) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/getListeNewArticlesBThemeAndSource'),
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: json.encode({
+              "keySection": sectionKey,
+              "keyTheme": themeKey,
+              "nameProvider": provider,
+              "numPage": currentPage
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      final decoded = json.decode(response.body);
+
+      if (response.statusCode == 200 && decoded['reponse'] == true) {
+        final List data = decoded['listArticles'];
+
+        // return data.map((json) => Category.fromJson(json)).toList();
+        return data;
+      } else {
+        throw Exception(decoded['message'] ?? 'Erreur API');
+      }
+    } catch (e) {
+      throw Exception('Erreur réseau ou serveur: $e');
+    }
+  }
 }
