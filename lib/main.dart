@@ -1,25 +1,82 @@
 import 'package:flutter/material.dart';
-import './Screens/CategoriesListNewsBySection.dart'; // adapte le chemin si besoin
-import './Models/Section.dart';
 import 'menu.dart';
+import 'Providers/app_settings.dart';
 
-void main() {
-  runApp(const MyApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  ////////////////////////////////////////////////////////////
+  /// 🔥 INIT SETTINGS AVANT APP
+  ////////////////////////////////////////////////////////////
+  final settings = AppSettings();
+  await settings.load();
+
+  runApp(MyApp(settings: settings));
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+////////////////////////////////////////////////////////////
+/// 🔥 ROOT APP
+////////////////////////////////////////////////////////////
+class MyApp extends StatefulWidget {
+  final AppSettings settings;
+
+  const MyApp({super.key, required this.settings});
+
+  static _MyAppState of(BuildContext context) =>
+      context.findAncestorStateOfType<_MyAppState>()!;
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  late AppSettings settings;
+
+  @override
+  void initState() {
+    super.initState();
+    settings = widget.settings;
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Mega News App',
-      theme: ThemeData(
-        primarySwatch: Colors.teal,
-        scaffoldBackgroundColor: Colors.grey.shade100,
-      ),
-      home: const HomePage(),
+    return AnimatedBuilder(
+      animation: settings,
+      builder: (context, _) {
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'Mega News',
+
+          ////////////////////////////////////////////////////////////
+          /// 🌙 THEME
+          ////////////////////////////////////////////////////////////
+          themeMode: settings.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+
+          theme: ThemeData(
+            brightness: Brightness.light,
+            primarySwatch: Colors.teal,
+            scaffoldBackgroundColor: Colors.grey.shade100,
+          ),
+
+          darkTheme: ThemeData(
+            brightness: Brightness.dark,
+            primarySwatch: Colors.teal,
+          ),
+
+          ////////////////////////////////////////////////////////////
+          /// 🔠 TEXT SCALE GLOBAL
+          ////////////////////////////////////////////////////////////
+          builder: (context, child) {
+            return MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(settings.textScale)),
+              child: child!,
+            );
+          },
+
+          home: const HomePage(),
+        );
+      },
     );
   }
 }

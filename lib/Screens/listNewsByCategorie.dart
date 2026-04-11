@@ -403,6 +403,7 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
         /// 🔥 LOAD SEEN URLS
 ////////////////////////////////////////////////////////////
         final seenUrls = await getSeenUrls();
+        // final seenUrls = <String>[];
 
         List<Article> newItems = [];
         List<Article> oldItems = [];
@@ -425,8 +426,8 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
 ////////////////////////////////////////////////////////////
         /// 🔥 SORT (optionnel)
 ////////////////////////////////////////////////////////////
-        newItems.sort((a, b) => _scoreArticle(b).compareTo(_scoreArticle(a)));
-        oldItems.sort((a, b) => _scoreArticle(b).compareTo(_scoreArticle(a)));
+        // newItems.sort((a, b) => _scoreArticle(b).compareTo(_scoreArticle(a)));
+        // oldItems.sort((a, b) => _scoreArticle(b).compareTo(_scoreArticle(a)));
 
 ////////////////////////////////////////////////////////////
         /// 🔥 MERGE (NEW FIRST)
@@ -859,9 +860,11 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Colors.white,
+                  Color(0xFF6A1B9A), // 🔥 meilleur contraste
                   Colors.deepPurple
-                ], // [Colors.white, Colors.deepPurple]
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
             ),
             child: Text(
@@ -882,6 +885,9 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
               controller: _scrollController,
               itemCount: articles.length + 1,
               itemBuilder: (context, index) {
+                ////////////////////////////////////////////////////////////
+                /// 🔥 ARTICLE CARD
+                ////////////////////////////////////////////////////////////
                 if (index < articles.length) {
                   final article = articles[index];
 
@@ -895,104 +901,150 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
                             subtitle: article.subtitle,
                             url: article.href,
                             image: article.image,
-                            theme: widget.themeKey, // adapte selon ton modèle
-                            provider: article.source, // adapte selon ton modèle
+                            theme: widget.themeKey,
+                            provider: article.source,
                           ),
                         ),
                       );
                     },
+
+                    ////////////////////////////////////////////////////////////
+                    /// 🔥 STACK (IMAGE + BADGE + CONTENT)
+                    ////////////////////////////////////////////////////////////
                     child: Container(
                       margin: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        image: DecorationImage(
-                          image: NetworkImage(article.image),
-                          fit: BoxFit.cover,
-                        ),
-                      ),
                       height: 220,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          gradient: LinearGradient(
-                            colors: [
-                              Colors.black.withOpacity(0.7),
-                              Colors.transparent
-                            ],
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
+                      child: Stack(
+                        children: [
+                          ////////////////////////////////////////////////////////////
+                          /// IMAGE BACKGROUND
+                          ////////////////////////////////////////////////////////////
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: Image.network(
+                              article.image,
+                              width: double.infinity,
+                              height: 220,
+                              fit: BoxFit.cover,
+                            ),
                           ),
-                        ),
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Text(
-                              article.titre,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize:
-                                    getResponsiveFontSize(context, 'titre'),
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            if (article.isNew)
-                              Positioned(
-                                top: 10,
-                                left: 10,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: Colors.red,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Text(
-                                    "NEW",
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                    ),
+
+                          ////////////////////////////////////////////////////////////
+                          /// 🔥 BADGE NEW
+                          ////////////////////////////////////////////////////////////
+                          if (article.isNew)
+                            Positioned(
+                              top: 12,
+                              right: 12,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: Colors.red,
+                                  borderRadius: BorderRadius.circular(10),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.3),
+                                      blurRadius: 6,
+                                    )
+                                  ],
+                                ),
+                                child: const Text(
+                                  "🔥 NEW",
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
                                   ),
                                 ),
                               ),
-                            const SizedBox(height: 6),
-                            Text(
-                              article.subtitle,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize:
-                                    getResponsiveFontSize(context, 'subtitle'),
+                            ),
+
+                          ////////////////////////////////////////////////////////////
+                          /// OVERLAY + CONTENT
+                          ////////////////////////////////////////////////////////////
+                          Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(20),
+                              gradient: LinearGradient(
+                                colors: [
+                                  Colors.black.withOpacity(0.75),
+                                  Colors.transparent
+                                ],
+                                begin: Alignment.bottomCenter,
+                                end: Alignment.topCenter,
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            Row(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.end,
                               children: [
+                                ////////////////////////////////////////////////////
+                                /// TITLE
+                                ////////////////////////////////////////////////////
                                 Text(
-                                  article.source,
-                                  style: const TextStyle(
-                                      color: Colors.orange,
-                                      fontWeight: FontWeight.bold),
+                                  article.titre,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize:
+                                        getResponsiveFontSize(context, 'titre'),
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
-                                const Spacer(),
-                                const Icon(Icons.open_in_new,
-                                    color: Colors.white, size: 16)
+
+                                const SizedBox(height: 6),
+
+                                ////////////////////////////////////////////////////
+                                /// SUBTITLE
+                                ////////////////////////////////////////////////////
+                                Text(
+                                  article.subtitle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: getResponsiveFontSize(
+                                        context, 'subtitle'),
+                                  ),
+                                ),
+
+                                const SizedBox(height: 8),
+
+                                ////////////////////////////////////////////////////
+                                /// FOOTER
+                                ////////////////////////////////////////////////////
+                                Row(
+                                  children: [
+                                    Text(
+                                      article.source,
+                                      style: const TextStyle(
+                                        color: Colors.orange,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    const Icon(
+                                      Icons.open_in_new,
+                                      color: Colors.white,
+                                      size: 16,
+                                    )
+                                  ],
+                                )
                               ],
-                            )
-                          ],
-                        ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   );
                 }
 
+                ////////////////////////////////////////////////////////////
                 /// 🔥 LOADER
+                ////////////////////////////////////////////////////////////
                 return Padding(
                   padding: const EdgeInsets.all(16),
                   child: Center(

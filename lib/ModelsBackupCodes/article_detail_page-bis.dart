@@ -1,17 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 import './../Models/ArticleDetail.dart';
 import './../Services/api_service.dart';
 import './../Services/tts_service.dart';
 import './../Widgets/article_skeleton.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 
 class ArticleDetailPage extends StatefulWidget {
+  final String titre;
+  final String subtitle;
   final String url;
+  final String image;
   final String theme;
   final String provider;
 
   const ArticleDetailPage({
     super.key,
+    required this.titre,
+    required this.subtitle,
     required this.url,
+    required this.image,
     required this.theme,
     required this.provider,
   });
@@ -28,14 +40,427 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
   /// 🔥 TTS STATE
   bool isSpeaking = false;
 
+  bool isFavorite = false;
+  final String favKey = "favorites_articles";
+
+  // CHAT
+  bool isLoadingChat = false;
+  List<Map<String, String>> chatMessages = [];
+  TextEditingController chatController = TextEditingController();
+
+  List<String> models = [];
+  String? selectedModel;
+  bool isLoadingModels = true;
+
+  late String storageKey;
+
+  String? selectedText;
+  final MethodChannel _translateChannel = const MethodChannel(
+    'com.example.newsapp/google_translate',
+  );
+
 ////////////////////////////////////////////////////////////
   /// INIT
 ////////////////////////////////////////////////////////////
   @override
   void initState() {
     super.initState();
+    storageKey = "chat_${widget.theme}";
     fetchArticle();
+    fetchModels();
+    loadFavoriteStatus();
     TTSService.init();
+    loadChatHistory();
+  }
+
+  @override
+  void dispose() {
+    chatController.dispose();
+    super.dispose();
+  }
+
+  Future<void> openGoogleTranslate(String text) async {
+    if (text.trim().isEmpty) return;
+
+    try {
+      await _translateChannel.invokeMethod('openGoogleTranslate', {
+        'text': text,
+      });
+    } on PlatformException catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Erreur Google Translate: ${e.message}")),
+      );
+    }
+  }
+
+  ////////////////////////////////////////////////////////////
+  /// Gestion favoris article
+////////////////////////////////////////////////////////////
+
+  Future<void> loadFavoriteStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    final favorites = prefs.getStringList(favKey) ?? [];
+
+    final exists = favorites.any((item) {
+      final decoded = jsonDecode(item);
+      return decoded['url'] == widget.url;
+    });
+
+    setState(() {
+      isFavorite = exists;
+    });
+  }
+
+  Future<void> toggleFavorite() async {
+    final prefs = await SharedPreferences.getInstance();
+    List<String> favorites = prefs.getStringList(favKey) ?? [];
+
+    final index = favorites.indexWhere((item) {
+      final decoded = jsonDecode(item);
+      return decoded['url'] == widget.url;
+    });
+
+    ////////////////////////////////////////////////////////////
+    /// REMOVE
+    ////////////////////////////////////////////////////////////
+    if (index != -1) {
+      favorites.removeAt(index);
+      isFavorite = false;
+    }
+    ////////////////////////////////////////////////////////////
+    /// ADD
+    ////////////////////////////////////////////////////////////
+    else {
+      favorites.add(jsonEncode({
+        'titre': widget.titre,
+        'url': widget.url,
+        'image': article?.image,
+        'theme': widget.theme,
+        'provider': widget.provider,
+      }));
+
+      isFavorite = true;
+    }
+
+    await prefs.setStringList(favKey, favorites);
+
+    setState(() {});
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isFavorite ? "Ajouté aux favoris ❤️" : "Supprimé des favoris 🗑️",
+        ),
+        duration: const Duration(seconds: 1),
+      ),
+    );
+  }
+
+  // ================= CHAT =================
+  Future<void> fetchModels() async {
+    try {
+      final response = await http.post(
+        Uri.parse(
+          'https://backend-node-js-mega-news-mobile-six.vercel.app/api/gestion_app/list_models_ollama_cloud',
+        ),
+      );
+
+      final decoded = json.decode(response.body);
+
+      if (decoded["state"] == true) {
+        final fetchedModels = List<String>.from(decoded["listModels"]);
+
+        final uniqueModels = fetchedModels.toSet().toList();
+
+        setState(() {
+          models = uniqueModels;
+          selectedModel = uniqueModels.isNotEmpty ? uniqueModels.first : null;
+          isLoadingModels = false;
+        });
+      } else {
+        throw Exception("Erreur API models");
+      }
+    } catch (e) {
+      setState(() {
+        models = [];
+        selectedModel = null;
+        isLoadingModels = false;
+      });
+    }
+  }
+
+  Future<void> sendMessageToChat() async {
+    final text = chatController.text.trim();
+    if (text.isEmpty || isLoadingChat || selectedModel == null) return;
+
+    // 🔥 Ajoute message utilisateur
+    final userMessage = {"role": "user", "content": text};
+
+    setState(() {
+      chatMessages.add(userMessage);
+      isLoadingChat = true;
+    });
+
+    chatController.clear();
+
+    try {
+      ////////////////////////////////////////////////////////////
+      /// 🔥 CONTEXTE (HISTORIQUE LIMITÉ POUR PERF)
+      ////////////////////////////////////////////////////////////
+      final systemPrompt = {
+        "role": "system",
+        "content": "Tu es un assistant qui répond brièvement et clairement."
+      };
+
+      final contextMessages = [
+        systemPrompt,
+        ...(chatMessages.length > 10
+            ? chatMessages.sublist(chatMessages.length - 10)
+            : chatMessages)
+      ];
+
+      ////////////////////////////////////////////////////////////
+      /// 🔥 CALL API AVEC CONTEXTE
+      ////////////////////////////////////////////////////////////
+      final response = await http.post(
+        Uri.parse(
+          'https://backend-node-js-mega-news-mobile-six.vercel.app/api/gestion_app/chat_ollama_cloud',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          "messages": contextMessages,
+          "model": selectedModel,
+        }),
+      );
+
+      final decoded = json.decode(response.body);
+
+      final reply = decoded["message"]?["content"] ?? "Erreur réponse IA";
+
+      ////////////////////////////////////////////////////////////
+      /// 🔥 AJOUT RÉPONSE IA
+      ////////////////////////////////////////////////////////////
+      setState(() {
+        chatMessages.add({
+          "role": "assistant",
+          "content": reply,
+        });
+      });
+    } catch (e) {
+      setState(() {
+        chatMessages.add({
+          "role": "assistant",
+          "content": "Erreur réseau 😢",
+        });
+      });
+    } finally {
+      setState(() {
+        isLoadingChat = false;
+      });
+    }
+  }
+
+  // ================= MODAL =================
+
+  Future<void> loadChatHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getStringList(storageKey);
+
+    if (stored != null) {
+      setState(() {
+        chatMessages = stored
+            .map((e) => Map<String, String>.from(json.decode(e)))
+            .toList();
+      });
+    }
+  }
+
+  Future<void> clearChatHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(storageKey);
+    setState(() => chatMessages.clear());
+  }
+
+  void openChatModal() {
+    final FocusNode inputFocusNode = FocusNode();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent, // 🔥 important
+      builder: (_) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final viewInsets = MediaQuery.of(context).viewInsets;
+
+            return AnimatedPadding(
+              duration: const Duration(milliseconds: 200),
+              padding: viewInsets, // 🔥 remonte avec clavier
+              child: Container(
+                height: MediaQuery.of(context).size.height * 0.75,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+                ),
+                child: Column(
+                  children: [
+                    ////////////////////////////////////////////////////////////
+                    /// HEADER
+                    ////////////////////////////////////////////////////////////
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const SizedBox(width: 10),
+                        const Text("Assistant IA"),
+                        IconButton(
+                          icon: const Icon(Icons.delete, color: Colors.red),
+                          onPressed: () async {
+                            await clearChatHistory();
+                            setModalState(() {});
+                          },
+                        )
+                      ],
+                    ),
+
+                    ////////////////////////////////////////////////////////////
+                    /// MODELS
+                    ////////////////////////////////////////////////////////////
+                    isLoadingModels
+                        ? const CircularProgressIndicator()
+                        : DropdownButton<String>(
+                            value: selectedModel,
+                            items: models
+                                .map((m) =>
+                                    DropdownMenuItem(value: m, child: Text(m)))
+                                .toList(),
+                            onChanged: (v) =>
+                                setModalState(() => selectedModel = v),
+                          ),
+
+                    ////////////////////////////////////////////////////////////
+                    /// CHAT
+                    ////////////////////////////////////////////////////////////
+                    Expanded(
+                      child: ListView.builder(
+                        reverse: true, // 🔥 style chat moderne
+                        itemCount:
+                            chatMessages.length + (isLoadingChat ? 1 : 0),
+                        itemBuilder: (_, i) {
+                          if (i == chatMessages.length && isLoadingChat) {
+                            return const ListTile(
+                              title: Text("Assistant réfléchit..."),
+                              trailing: CircularProgressIndicator(),
+                            );
+                          }
+
+                          final msg = chatMessages[i];
+                          final isUser = msg["role"] == "user";
+
+                          return Align(
+                            alignment: isUser
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            child: Container(
+                              margin: const EdgeInsets.all(6),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: isUser
+                                    ? Colors.deepPurple
+                                    : Colors.grey[200],
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(
+                                msg["content"] ?? "",
+                                style: TextStyle(
+                                  color: isUser ? Colors.white : Colors.black87,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+
+                    ////////////////////////////////////////////////////////////
+                    /// INPUT STYLE CHATGPT 🔥
+                    ////////////////////////////////////////////////////////////
+                    SafeArea(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          border: Border(
+                            top: BorderSide(color: Colors.grey.shade300),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            ////////////////////////////////////////////////////
+                            /// TEXTFIELD STYLÉ
+                            ////////////////////////////////////////////////////
+                            Expanded(
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(25),
+                                  border: Border.all(
+                                    color: inputFocusNode.hasFocus
+                                        ? Colors.deepPurple
+                                        : Colors.grey.shade400,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: TextField(
+                                  controller: chatController,
+                                  focusNode: inputFocusNode,
+                                  maxLines: null, // 🔥 auto expand
+                                  onTap: () {
+                                    setModalState(() {}); // refresh border
+                                  },
+                                  decoration: const InputDecoration(
+                                    hintText: "Pose ta question...",
+                                    contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 16, vertical: 12),
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            const SizedBox(width: 8),
+
+                            ////////////////////////////////////////////////////
+                            /// SEND BUTTON
+                            ////////////////////////////////////////////////////
+                            IconButton(
+                              icon: isLoadingChat
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.send,
+                                      color: Colors.deepPurple),
+                              onPressed: isLoadingChat
+                                  ? null
+                                  : () async {
+                                      await sendMessageToChat();
+                                      setModalState(() {});
+                                    },
+                            )
+                          ],
+                        ),
+                      ),
+                    )
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
 ////////////////////////////////////////////////////////////
@@ -66,6 +491,168 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
     }
   }
 
+  /////////////////////////////////////////////////////////////
+  ///
+  String getFullArticleText() {
+    try {
+      if (article != null && article!.childrenDom != null) {
+        return (article!.childrenDom as List)
+            .map((e) => e['content'] ?? '')
+            .join("\n\n");
+      }
+
+      return article!.titre ?? '';
+    } catch (e) {
+      return article!.titre ?? '';
+    }
+  }
+
+  void openSelectTextModal() {
+    final text = getFullArticleText();
+
+    String? selectedText; // 🔥 texte sélectionné
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) {
+        return DraggableScrollableSheet(
+          expand: false,
+          builder: (context, controller) {
+            return StatefulBuilder(
+              builder: (context, setStateModal) {
+                return Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      ////////////////////////////////////////////////////////////
+                      /// HEADER
+                      ////////////////////////////////////////////////////////////
+                      Row(
+                        children: [
+                          const Icon(Icons.copy, color: Colors.deepPurple),
+                          const SizedBox(width: 10),
+                          const Text(
+                            "Sélectionner / Traduire",
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const Spacer(),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.pop(context),
+                          )
+                        ],
+                      ),
+
+                      const Divider(),
+
+                      ////////////////////////////////////////////////////////////
+                      /// TEXT SELECTABLE
+                      ////////////////////////////////////////////////////////////
+                      Expanded(
+                        child: SingleChildScrollView(
+                          controller: controller,
+                          child: SelectableText(
+                            text,
+                            style: const TextStyle(fontSize: 16, height: 1.5),
+
+                            ////////////////////////////////////////////////////////////
+                            /// 🔥 CAPTURE SELECTION
+                            ////////////////////////////////////////////////////////////
+                            onSelectionChanged: (selection, cause) {
+                              final selected = selection.textInside(text);
+
+                              setStateModal(() {
+                                selectedText =
+                                    selected.isNotEmpty ? selected : null;
+                              });
+                            },
+                          ),
+                        ),
+                      ),
+
+                      ////////////////////////////////////////////////////////////
+                      /// BUTTONS
+                      ////////////////////////////////////////////////////////////
+                      Row(
+                        children: [
+                          ////////////////////////////////////////////////////////
+                          /// COPY
+                          ////////////////////////////////////////////////////////
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () {
+                                Clipboard.setData(ClipboardData(text: text));
+
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text("📋 Texte copié"),
+                                    duration: Duration(seconds: 1),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.copy),
+                              label: const Text("Copier tout"),
+                            ),
+                          ),
+
+                          const SizedBox(width: 10),
+
+                          ////////////////////////////////////////////////////////
+                          /// 🔥 TRANSLATE
+                          ////////////////////////////////////////////////////////
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.deepPurple,
+                              ),
+
+                              ////////////////////////////////////////////////////////
+                              /// 🔥 LOGIQUE
+                              ////////////////////////////////////////////////////////
+                              onPressed: () async {
+                                final textToTranslate = selectedText ??
+                                    text; // 🔥 priorité sélection
+
+                                await openGoogleTranslate(textToTranslate);
+
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text("🌍 Traduction en cours..."),
+                                    duration: Duration(seconds: 1),
+                                  ),
+                                );
+                              },
+
+                              icon: const Icon(Icons.translate),
+                              label: Text(
+                                selectedText != null
+                                    ? "Traduire sélection"
+                                    : "Traduire tout",
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
 ////////////////////////////////////////////////////////////
   /// TEXTE GLOBAL POUR TTS
 ////////////////////////////////////////////////////////////
@@ -75,7 +662,24 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
     return article!.childrenDom.map((e) => e['content'].toString()).join(" ");
   }
 
-  openChatModal() {}
+  Future<void> openArticle() async {
+    final Uri uri = Uri.parse(widget.url);
+
+    if (!await launchUrl(uri)) {
+      throw Exception("Impossible d'ouvrir ${widget.url}");
+    }
+  }
+
+  Future<void> openArticleByNavigationExterne() async {
+    final Uri uri = Uri.parse(widget.url);
+
+    if (!await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    )) {
+      throw Exception("Impossible d'ouvrir ${widget.url}");
+    }
+  }
 
 ////////////////////////////////////////////////////////////
   /// MENU
@@ -103,12 +707,31 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
               const SizedBox(height: 20),
               ListTile(
                 leading: const Icon(Icons.list, color: Colors.deepPurple),
-                title: const Text("Afficher la liste des fournisseurs"),
+                title:
+                    const Text("Consulter l'article d'origine (Navig interne)"),
                 onTap: () {
                   Navigator.pop(context);
+                  openArticle();
                 },
               ),
               const SizedBox(height: 20),
+              ListTile(
+                leading: const Icon(Icons.list, color: Colors.deepPurple),
+                title:
+                    const Text("Consulter l'article d'origine (Navig externe)"),
+                onTap: () {
+                  Navigator.pop(context);
+                  openArticleByNavigationExterne();
+                },
+              ),
+              const SizedBox(height: 20),
+              ListTile(
+                  leading: const Icon(Icons.copy, color: Colors.deepPurple),
+                  title: const Text("Sélectionner tout le texte"),
+                  onTap: () {
+                    Navigator.pop(context);
+                    openSelectTextModal();
+                  }),
             ],
           ),
         );
@@ -133,6 +756,11 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
     return SelectableRegion(
       focusNode: FocusNode(),
       selectionControls: materialTextSelectionControls,
+      onSelectionChanged: (SelectedContent? content) {
+        setState(() {
+          selectedText = content?.plainText.trim();
+        });
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: article!.childrenDom.map<Widget>((item) {
@@ -168,53 +796,6 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
     );
   }
 
-  Widget buildContentBis() {
-    if (article == null) return const SizedBox();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: article!.childrenDom.map<Widget>((item) {
-        switch (item['balise']) {
-          case 'h2':
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: SelectableText(
-                item['content'],
-                onTap: () {},
-                toolbarOptions: const ToolbarOptions(
-                  copy: true,
-                  selectAll: true,
-                ),
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            );
-
-          case 'p':
-          default:
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: SelectableText(
-                item['content'],
-                onTap: () {},
-                toolbarOptions: const ToolbarOptions(
-                  copy: true,
-                  selectAll: true,
-                ),
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 1.5,
-                  color: Colors.grey.shade800,
-                ),
-              ),
-            );
-        }
-      }).toList(),
-    );
-  }
-
 ////////////////////////////////////////////////////////////
   /// UI
 ////////////////////////////////////////////////////////////
@@ -243,6 +824,22 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
             icon: const Icon(Icons.refresh),
             color: Colors.white,
             onPressed: fetchArticle,
+          ),
+          IconButton(
+            icon: Icon(
+              isFavorite ? Icons.favorite : Icons.favorite_border,
+              color: Colors.red,
+            ),
+            onPressed: toggleFavorite,
+          ),
+          IconButton(
+            icon: const Icon(Icons.translate),
+            color: Colors.white,
+            onPressed: selectedText == null
+                ? null
+                : () async {
+                    await openGoogleTranslate(selectedText!);
+                  },
           ),
         ],
       ),

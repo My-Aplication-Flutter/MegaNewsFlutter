@@ -7,6 +7,8 @@ import './../Services/tts_service.dart';
 import './../Widgets/article_skeleton.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 
 class ArticleDetailPage extends StatefulWidget {
   final String titre;
@@ -52,6 +54,16 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
 
   late String storageKey;
 
+  String? selectedText;
+  final MethodChannel _translateChannel = const MethodChannel(
+    'com.example.newsapp/google_translate',
+  );
+
+  double fontScale = 1.0; // 🔥 facteur global (1 = normal)
+  final String fontKey = "font_scale";
+  // double baseFont = MediaQuery.of(context).size.width < 600 ? 14 : 16;
+  // fontSize: baseFont * fontScale;
+
 ////////////////////////////////////////////////////////////
   /// INIT
 ////////////////////////////////////////////////////////////
@@ -64,12 +76,125 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
     loadFavoriteStatus();
     TTSService.init();
     loadChatHistory();
+    loadFontSize();
   }
 
   @override
   void dispose() {
     chatController.dispose();
     super.dispose();
+  }
+
+  ////////////////////////////////////////////////////////////
+
+  Future<void> loadFontSize() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      fontScale = prefs.getDouble(fontKey) ?? 1.0;
+    });
+  }
+
+  Future<void> saveFontSize() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(fontKey, fontScale);
+  }
+
+  void openFontSizeModal() {
+    showModalBottomSheet(
+      context: context,
+      builder: (_) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    "Taille du texte",
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  ////////////////////////////////////////////////////////////
+                  /// BOUTONS A- / A+
+                  ////////////////////////////////////////////////////////////
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.remove),
+                        onPressed: () {
+                          setModalState(() {
+                            fontScale = (fontScale - 0.1).clamp(0.8, 1.8);
+                          });
+                          setState(() {});
+                          saveFontSize();
+                        },
+                      ),
+                      Text(
+                        "${(fontScale * 100).toInt()}%",
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add),
+                        onPressed: () {
+                          setModalState(() {
+                            fontScale = (fontScale + 0.1).clamp(0.8, 1.8);
+                          });
+                          setState(() {});
+                          saveFontSize();
+                        },
+                      ),
+                    ],
+                  ),
+
+                  ////////////////////////////////////////////////////////////
+                  /// SLIDER
+                  ////////////////////////////////////////////////////////////
+                  Slider(
+                    value: fontScale,
+                    min: 0.8,
+                    max: 1.8,
+                    divisions: 10,
+                    label: "${(fontScale * 100).toInt()}%",
+                    onChanged: (value) {
+                      setModalState(() {
+                        fontScale = value;
+                      });
+                      setState(() {});
+                      saveFontSize();
+                    },
+                  ),
+
+                  const SizedBox(height: 20),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  ////////////////////////////////////////////////////////////
+
+  Future<void> openGoogleTranslate(String text) async {
+    if (text.trim().isEmpty) return;
+
+    try {
+      await _translateChannel.invokeMethod('openGoogleTranslate', {
+        'text': text,
+      });
+    } on PlatformException catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Erreur Google Translate: ${e.message}")),
+      );
+    }
   }
 
   ////////////////////////////////////////////////////////////
@@ -470,6 +595,168 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
     }
   }
 
+  /////////////////////////////////////////////////////////////
+  ///
+  String getFullArticleText() {
+    try {
+      if (article != null && article!.childrenDom != null) {
+        return (article!.childrenDom as List)
+            .map((e) => e['content'] ?? '')
+            .join("\n\n");
+      }
+
+      return article!.titre ?? '';
+    } catch (e) {
+      return article!.titre ?? '';
+    }
+  }
+
+  void openSelectTextModal() {
+    final text = getFullArticleText();
+
+    String? selectedText; // 🔥 texte sélectionné
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) {
+        return DraggableScrollableSheet(
+          expand: false,
+          builder: (context, controller) {
+            return StatefulBuilder(
+              builder: (context, setStateModal) {
+                return Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      ////////////////////////////////////////////////////////////
+                      /// HEADER
+                      ////////////////////////////////////////////////////////////
+                      Row(
+                        children: [
+                          const Icon(Icons.copy, color: Colors.deepPurple),
+                          const SizedBox(width: 10),
+                          const Text(
+                            "Sélectionner / Traduire",
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const Spacer(),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.pop(context),
+                          )
+                        ],
+                      ),
+
+                      const Divider(),
+
+                      ////////////////////////////////////////////////////////////
+                      /// TEXT SELECTABLE
+                      ////////////////////////////////////////////////////////////
+                      Expanded(
+                        child: SingleChildScrollView(
+                          controller: controller,
+                          child: SelectableText(
+                            text,
+                            style: const TextStyle(fontSize: 16, height: 1.5),
+
+                            ////////////////////////////////////////////////////////////
+                            /// 🔥 CAPTURE SELECTION
+                            ////////////////////////////////////////////////////////////
+                            onSelectionChanged: (selection, cause) {
+                              final selected = selection.textInside(text);
+
+                              setStateModal(() {
+                                selectedText =
+                                    selected.isNotEmpty ? selected : null;
+                              });
+                            },
+                          ),
+                        ),
+                      ),
+
+                      ////////////////////////////////////////////////////////////
+                      /// BUTTONS
+                      ////////////////////////////////////////////////////////////
+                      Row(
+                        children: [
+                          ////////////////////////////////////////////////////////
+                          /// COPY
+                          ////////////////////////////////////////////////////////
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () {
+                                Clipboard.setData(ClipboardData(text: text));
+
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text("📋 Texte copié"),
+                                    duration: Duration(seconds: 1),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.copy),
+                              label: const Text("Copier tout"),
+                            ),
+                          ),
+
+                          const SizedBox(width: 10),
+
+                          ////////////////////////////////////////////////////////
+                          /// 🔥 TRANSLATE
+                          ////////////////////////////////////////////////////////
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.deepPurple,
+                              ),
+
+                              ////////////////////////////////////////////////////////
+                              /// 🔥 LOGIQUE
+                              ////////////////////////////////////////////////////////
+                              onPressed: () async {
+                                final textToTranslate = selectedText ??
+                                    text; // 🔥 priorité sélection
+
+                                await openGoogleTranslate(textToTranslate);
+
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text("🌍 Traduction en cours..."),
+                                    duration: Duration(seconds: 1),
+                                  ),
+                                );
+                              },
+
+                              icon: const Icon(Icons.translate),
+                              label: Text(
+                                selectedText != null
+                                    ? "Traduire sélection"
+                                    : "Traduire tout",
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
 ////////////////////////////////////////////////////////////
   /// TEXTE GLOBAL POUR TTS
 ////////////////////////////////////////////////////////////
@@ -542,6 +829,23 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
                 },
               ),
               const SizedBox(height: 20),
+              ListTile(
+                  leading: const Icon(Icons.copy, color: Colors.deepPurple),
+                  title: const Text("Sélectionner tout le texte"),
+                  onTap: () {
+                    Navigator.pop(context);
+                    openSelectTextModal();
+                  }),
+              const SizedBox(height: 20),
+              ListTile(
+                leading:
+                    const Icon(Icons.text_fields, color: Colors.deepPurple),
+                title: const Text("Taille du texte"),
+                onTap: () {
+                  Navigator.pop(context);
+                  openFontSizeModal();
+                },
+              ),
             ],
           ),
         );
@@ -566,6 +870,11 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
     return SelectableRegion(
       focusNode: FocusNode(),
       selectionControls: materialTextSelectionControls,
+      onSelectionChanged: (SelectedContent? content) {
+        setState(() {
+          selectedText = content?.plainText.trim();
+        });
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: article!.childrenDom.map<Widget>((item) {
@@ -575,8 +884,8 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Text(
                   item['content'],
-                  style: const TextStyle(
-                    fontSize: 20,
+                  style: TextStyle(
+                    fontSize: 20 * fontScale,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -589,7 +898,7 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
                 child: Text(
                   item['content'],
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 15 * fontScale,
                     height: 1.5,
                     color: Colors.grey.shade800,
                   ),
@@ -636,6 +945,15 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
               color: Colors.red,
             ),
             onPressed: toggleFavorite,
+          ),
+          IconButton(
+            icon: const Icon(Icons.translate),
+            color: Colors.white,
+            onPressed: selectedText == null
+                ? null
+                : () async {
+                    await openGoogleTranslate(selectedText!);
+                  },
           ),
         ],
       ),
@@ -693,9 +1011,9 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
                             right: 16,
                             child: Text(
                               article!.titre,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 22,
+                                fontSize: 22 * fontScale,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
