@@ -31,7 +31,11 @@ class ApiService {
       final decoded = json.decode(response.body);
 
       if (response.statusCode == 200 && decoded['reponse'] == true) {
-        return ArticleDetail.fromJson(decoded['infosArticle']);
+        return ArticleDetail.fromJson(decoded['infosArticle']).copyWith(
+          theme: theme,
+          provider: provider,
+        );
+        // return ArticleDetail.fromJson(decoded['infosArticle']);
       } else {
         throw Exception(decoded['message'] ?? 'Erreur API');
       }

@@ -39,10 +39,14 @@ class _SideMenuState extends State<SideMenu> {
   int favoritesCount = 0;
   final String favKey = "favorites_articles";
 
+  int offlineCount = 0;
+  final String offlineKey = "offline_articles";
+
   @override
   void initState() {
     super.initState();
     loadFavoritesCount();
+    loadOfflineCount();
   }
 
   Future<void> loadFavoritesCount() async {
@@ -51,6 +55,15 @@ class _SideMenuState extends State<SideMenu> {
 
     setState(() {
       favoritesCount = stored.length;
+    });
+  }
+
+  Future<void> loadOfflineCount() async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getStringList(offlineKey) ?? [];
+
+    setState(() {
+      offlineCount = stored.length;
     });
   }
 
@@ -221,7 +234,8 @@ class _SideMenuState extends State<SideMenu> {
                         color: const Color(0xFF0EA5A5),
                         title: 'Articles hors ligne',
                         subtitle: 'Lire sans connexion',
-                        badge: '4',
+                        badge:
+                            offlineCount > 0 ? offlineCount.toString() : null,
                         selected: selectedKey == 'offline',
                         onTap: () {
                           setState(() => selectedKey = 'offline');
@@ -233,6 +247,8 @@ class _SideMenuState extends State<SideMenu> {
                                   const ListeArticlesHorsLignePage(), //
                             ),
                           );
+                          // 🔥 refresh après retour
+                          loadOfflineCount();
                         },
                       ),
                       _buildSimpleItem(

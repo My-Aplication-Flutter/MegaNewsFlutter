@@ -20,7 +20,7 @@ class ListeArticlesHorsLignePage extends StatefulWidget {
 }
 
 class _ListeArticlesHorsLigneState extends State<ListeArticlesHorsLignePage> {
-  final String favKey = "offline_articles";
+  final String offlineKey = "offline_articles";
 
   List<Map<String, dynamic>> articles = [];
   List<Map<String, dynamic>> articlesTemp = [];
@@ -175,15 +175,23 @@ class _ListeArticlesHorsLigneState extends State<ListeArticlesHorsLignePage> {
     final TextEditingController searchController =
         TextEditingController(text: savedKeyword);
 
-    print(articlesTemp);
+    // print(articlesTemp);
 
-    /* final allProviders = articlesTemp.map((e) => e['source']).toSet().toList();
+    final allProviders = articlesTemp
+        .map((e) => e['details']?['provider'])
+        .where((p) => p != null)
+        .cast<String>()
+        .toSet()
+        .toList();
 
-    final allTags = articlesTemp.map((e) => e['categorie']).toSet().toList();*/
+    print(allProviders);
 
-    final allProviders = [];
-
-    final allTags = [];
+    final allTags = articlesTemp
+        .map((e) => e['details']?['theme'])
+        .where((p) => p != null)
+        .cast<String>()
+        .toSet()
+        .toList();
 
     showModalBottomSheet(
       context: context,
@@ -370,7 +378,7 @@ class _ListeArticlesHorsLigneState extends State<ListeArticlesHorsLignePage> {
 
     print("📦 SharedPreferences OK");
 
-    final stored = prefs.getStringList(favKey) ?? [];
+    final stored = prefs.getStringList(offlineKey) ?? [];
 
     print("📦 Nombre d'articles stockés: ${stored.length}");
 
@@ -405,15 +413,28 @@ class _ListeArticlesHorsLigneState extends State<ListeArticlesHorsLignePage> {
     print("🎯 Articles finaux: ${articles.length}");
   }
 
+  Future<void> initialiserListeArticles() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setStringList(offlineKey, []);
+
+    setState(() {
+      articles = [];
+      articlesTemp = articles;
+    });
+
+    print("🎯 La liste à été initialiser");
+  }
+
   ////////////////////////////////////////////////////////////
   /// DELETE
   ////////////////////////////////////////////////////////////
   Future<void> deleteArticle(int index) async {
     final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getStringList(favKey) ?? [];
+    final stored = prefs.getStringList(offlineKey) ?? [];
 
     stored.removeAt(index);
-    await prefs.setStringList(favKey, stored);
+    await prefs.setStringList(offlineKey, stored);
 
     loadArticles();
   }
@@ -447,6 +468,16 @@ class _ListeArticlesHorsLigneState extends State<ListeArticlesHorsLignePage> {
                   Navigator.pop(context); // 🔥 ferme menu
 
                   loadArticles();
+                },
+              ),
+              const SizedBox(height: 20),
+              ListTile(
+                leading: const Icon(Icons.refresh, color: Colors.deepPurple),
+                title: const Text("Initialiser la  liste à zéro "),
+                onTap: () {
+                  Navigator.pop(context); // 🔥 ferme menu
+
+                  initialiserListeArticles();
                 },
               ),
               const SizedBox(height: 20),

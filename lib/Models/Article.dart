@@ -7,6 +7,12 @@ class Article {
   final String categorie;
   bool isNew;
 
+  ////////////////////////////////////////////////////////////
+  /// 🔥 NOUVEAUX CHAMPS (OPTIONNELS)
+  ////////////////////////////////////////////////////////////
+
+  final String theme;
+
   Article({
     required this.titre,
     required this.subtitle,
@@ -15,6 +21,7 @@ class Article {
     required this.source,
     required this.categorie,
     this.isNew = false,
+    this.theme = "general",
   });
 
   factory Article.fromJson(Map<String, dynamic> json) {
@@ -25,6 +32,22 @@ class Article {
       image: json['image'] ?? '',
       source: json['source'] ?? '',
       categorie: json['categorie'] ?? '',
+      // 🔥 SAFE (ne casse rien si absent)
+      theme: json['theme'] ?? "general",
+    );
+  }
+
+  Article copyWith({
+    String? theme,
+  }) {
+    return Article(
+      titre: titre,
+      subtitle: subtitle,
+      href: href,
+      image: image,
+      source: source,
+      categorie: categorie,
+      theme: theme ?? this.theme,
     );
   }
 }

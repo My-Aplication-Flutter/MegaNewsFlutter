@@ -5,6 +5,8 @@ import './Screens/FavorisArticles.dart';
 import './Models/Section.dart';
 import './Screens/FavorisArticles.dart';
 import './Screens/ArticlesOffLine.dart';
+import './Providers/app_settings.dart';
+import './main.dart';
 
 final List<Section> sections = [
   Section(
@@ -27,7 +29,12 @@ class SideMenu extends StatefulWidget {
 
 class _SideMenuState extends State<SideMenu> {
   String? selectedKey;
-  final Set<String> expandedSections = {'account', 'categories', 'system'};
+  final Set<String> expandedSections = {
+    'account',
+    'categories',
+    'system',
+    'preferences'
+  };
 
   int favoritesCount = 0;
   final String favKey = "favorites_articles";
@@ -57,6 +64,94 @@ class _SideMenuState extends State<SideMenu> {
       MaterialPageRoute(builder: (context) => const LoginPage()),
       (route) => false,
     );*/
+  }
+
+  Widget _buildPreferencesBlock(BuildContext context) {
+    final settings = MyApp.of(context).settings;
+
+    return AnimatedBuilder(
+      animation: settings,
+      builder: (_, __) {
+        return Column(
+          children: [
+            ////////////////////////////////////////////////////////////
+            /// 🌙 DARK MODE
+            ////////////////////////////////////////////////////////////
+            SwitchListTile(
+              value: settings.isDarkMode,
+              onChanged: (value) {
+                settings.toggleTheme(value);
+              },
+              title: const Text("Mode sombre"),
+              secondary: const Icon(Icons.dark_mode),
+            ),
+
+            ////////////////////////////////////////////////////////////
+            /// 🔠 TEXT SIZE
+            ////////////////////////////////////////////////////////////
+            ListTile(
+              leading: const Icon(Icons.text_fields),
+              title: const Text("Taille du texte"),
+              subtitle: Row(
+                children: [
+                  IconButton(
+                    icon: const Text("A−"),
+                    onPressed: () {
+                      double newValue =
+                          (settings.textScale - 0.1).clamp(0.8, 1.5);
+                      settings.setTextScale(newValue);
+                    },
+                  ),
+                  Expanded(
+                    child: Slider(
+                      value: settings.textScale,
+                      min: 0.8,
+                      max: 1.5,
+                      divisions: 7,
+                      label: settings.textScale.toStringAsFixed(1),
+                      onChanged: (value) {
+                        settings.setTextScale(value);
+                      },
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Text("A+"),
+                    onPressed: () {
+                      double newValue =
+                          (settings.textScale + 0.1).clamp(0.8, 1.5);
+                      settings.setTextScale(newValue);
+                    },
+                  ),
+                ],
+              ),
+            ),
+
+            ////////////////////////////////////////////////////////////
+            /// 📐 LAYOUT
+            ////////////////////////////////////////////////////////////
+            ListTile(
+              leading: const Icon(Icons.view_agenda),
+              title: const Text("Disposition"),
+              subtitle: Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text("Grand"),
+                    selected: settings.layout == "large",
+                    onSelected: (_) => settings.setLayout("large"),
+                  ),
+                  const SizedBox(width: 10),
+                  ChoiceChip(
+                    label: const Text("Compact"),
+                    selected: settings.layout == "compact",
+                    onSelected: (_) => settings.setLayout("compact"),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -267,6 +362,17 @@ class _SideMenuState extends State<SideMenu> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  _buildExpansionSection(
+                    context,
+                    keyId: 'preferences',
+                    title: 'Préférences',
+                    icon: Icons.tune_rounded,
+                    color: const Color(0xFF2563EB),
+                    children: [
+                      _buildPreferencesBlock(context),
+                    ],
+                  )
                 ],
               ),
             ),
