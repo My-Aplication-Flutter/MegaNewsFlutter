@@ -801,7 +801,7 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
               const SizedBox(height: 20),
               ListTile(
                 leading: const Icon(Icons.list, color: Colors.deepPurple),
-                title: const Text("Filtrer la liste suivant le fournisseur "),
+                title: const Text("Filtrer la liste des articles "),
                 onTap: () {
                   Navigator.pop(context);
                   FiltreListeNews();

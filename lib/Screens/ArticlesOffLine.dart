@@ -21,8 +21,19 @@ class ListeArticlesHorsLignePage extends StatefulWidget {
 
 class _ListeArticlesHorsLigneState extends State<ListeArticlesHorsLignePage> {
   final String favKey = "offline_articles";
+
   List<Map<String, dynamic>> articles = [];
+  List<Map<String, dynamic>> articlesTemp = [];
   bool isLoading = true;
+
+  ////////////////////////////////////////////////////////////
+  /// 🔥 FILTER STATE
+  ////////////////////////////////////////////////////////////
+  List<String> savedProviders = [];
+  List<String> savedTags = [];
+  String savedKeyword = "";
+  String get filterKey => "filters_offlines";
+  final ScrollController _scrollController = ScrollController();
 
 ////////////////////////////////////////////////////////////
   /// INIT
@@ -30,8 +41,326 @@ class _ListeArticlesHorsLigneState extends State<ListeArticlesHorsLignePage> {
   @override
   void initState() {
     super.initState();
+    loadFilters();
     loadArticles();
   }
+
+  ////////////////////////////////////////////////////////////
+  /// 💾 SAVE FILTERS
+  ////////////////////////////////////////////////////////////
+  Future<void> saveFilters({
+    required List<String> providers,
+    required List<String> tags,
+    required String keyword,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final data = {
+      "providers": providers,
+      "tags": tags,
+      "keyword": keyword,
+    };
+
+    await prefs.setString(filterKey, jsonEncode(data));
+
+    print("💾 Filtres sauvegardés");
+  }
+
+  ////////////////////////////////////////////////////////////
+  /// 📦 LOAD FILTERS
+  ////////////////////////////////////////////////////////////
+  Future<void> loadFilters() async {
+    final prefs = await SharedPreferences.getInstance();
+    final data = prefs.getString(filterKey);
+
+    if (data == null) return;
+
+    final decoded = jsonDecode(data);
+
+    savedProviders = List<String>.from(decoded['providers'] ?? []);
+    savedTags = List<String>.from(decoded['tags'] ?? []);
+    savedKeyword = decoded['keyword'] ?? "";
+
+    print("📦 Filtres chargés:");
+    print(savedProviders);
+    print(savedTags);
+    print(savedKeyword);
+  }
+
+  ////////////////////////////////////////////////////////////
+  /// 🧼 RESET FILTERS
+  ////////////////////////////////////////////////////////////
+  Future<void> resetFilters() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(filterKey);
+
+    setState(() {
+      articles = articlesTemp;
+      savedProviders = [];
+      savedTags = [];
+      savedKeyword = "";
+    });
+
+    print("🧼 Filtres reset");
+  }
+
+  ////////////////////////////////////////////////////////////
+  /// ⚡ APPLY SAVED FILTERS AUTO
+  ////////////////////////////////////////////////////////////
+  void applySavedFilters() {
+    if (savedProviders.isEmpty && savedTags.isEmpty && savedKeyword.isEmpty)
+      return;
+
+    applyFilter(
+      providers: savedProviders,
+      tags: savedTags,
+      keyword: savedKeyword,
+    );
+  }
+
+  ////////////////////////////////////////////////////////////
+  /// 🔥 Filtre la liste suivant le provider
+////////////////////////////////////////////////////////////
+
+  void applyFilter({
+    required List<String> providers,
+    required List<String> tags,
+    required String keyword,
+  }) {
+    List<Map<String, dynamic>> filtered = articlesTemp;
+
+    ////////////////////////////////////////////////////////////
+    /// 🔍 FILTRE KEYWORD (PRIORITAIRE)
+    ////////////////////////////////////////////////////////////
+    if (keyword.isNotEmpty) {
+      filtered = filtered.where((a) {
+        final titre = a['titre'].toLowerCase();
+        final subtitle = a['subtitle'].toLowerCase();
+
+        return titre.contains(keyword) || subtitle.contains(keyword);
+      }).toList();
+    }
+
+    ////////////////////////////////////////////////////////////
+    /// 🎯 FILTRE PROVIDER
+    ////////////////////////////////////////////////////////////
+    if (providers.isNotEmpty) {
+      filtered =
+          filtered.where((a) => providers.contains(a['source'])).toList();
+    }
+
+    ////////////////////////////////////////////////////////////
+    /// 🏷️ FILTRE TAG
+    ////////////////////////////////////////////////////////////
+    if (tags.isNotEmpty) {
+      filtered = filtered.where((a) => tags.contains(a['categorie'])).toList();
+    }
+
+    setState(() {
+      articles = filtered;
+    });
+
+    print("🎯 Résultat filtre:");
+    print("➡️ keyword: $keyword");
+    print("➡️ providers: $providers");
+    print("➡️ tags: $tags");
+    print("📊 Articles restants: ${filtered.length}");
+  }
+
+  void FiltreListeNews() {
+    List<String> selectedProviders = List.from(savedProviders);
+    List<String> selectedTags = List.from(savedTags);
+    String keyword = savedKeyword;
+
+    final TextEditingController searchController =
+        TextEditingController(text: savedKeyword);
+
+    print(articlesTemp);
+
+    /* final allProviders = articlesTemp.map((e) => e['source']).toSet().toList();
+
+    final allTags = articlesTemp.map((e) => e['categorie']).toSet().toList();*/
+
+    final allProviders = [];
+
+    final allTags = [];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateModal) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 16,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ////////////////////////////////////////////////////////////
+                    /// HEADER
+                    ////////////////////////////////////////////////////////////
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    const SizedBox(height: 15),
+
+                    const Text(
+                      "🔎 Filtrer les articles",
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    ////////////////////////////////////////////////////////////
+                    /// 🔍 SEARCH KEYWORD
+                    ////////////////////////////////////////////////////////////
+                    TextField(
+                      controller: searchController,
+                      decoration: const InputDecoration(
+                        labelText: "Mot clé (titre, contenu...)",
+                        prefixIcon: Icon(Icons.search),
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) {
+                        keyword = value.toLowerCase();
+                      },
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    ////////////////////////////////////////////////////////////
+                    /// PROVIDERS
+                    ////////////////////////////////////////////////////////////
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        "Sources",
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+
+                    Wrap(
+                      spacing: 8,
+                      children: allProviders.map((provider) {
+                        final isSelected = selectedProviders.contains(provider);
+
+                        return FilterChip(
+                          label: Text(provider),
+                          selected: isSelected,
+                          onSelected: (val) {
+                            setStateModal(() {
+                              if (val) {
+                                selectedProviders.add(provider);
+                              } else {
+                                selectedProviders.remove(provider);
+                              }
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    ////////////////////////////////////////////////////////////
+                    /// TAGS
+                    ////////////////////////////////////////////////////////////
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        "Tags / Catégories",
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+
+                    Wrap(
+                      spacing: 8,
+                      children: allTags.map((tag) {
+                        final isSelected = selectedTags.contains(tag);
+
+                        return FilterChip(
+                          label: Text(tag),
+                          selected: isSelected,
+                          onSelected: (val) {
+                            setStateModal(() {
+                              if (val) {
+                                selectedTags.add(tag);
+                              } else {
+                                selectedTags.remove(tag);
+                              }
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    ////////////////////////////////////////////////////////////
+                    /// BUTTONS
+                    ////////////////////////////////////////////////////////////
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () async {
+                              await resetFilters();
+                              Navigator.pop(context);
+                            },
+                            child: const Text("Reset"),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () async {
+                              applyFilter(
+                                providers: selectedProviders,
+                                tags: selectedTags,
+                                keyword: keyword,
+                              );
+
+                              await saveFilters(
+                                providers: selectedProviders,
+                                tags: selectedTags,
+                                keyword: keyword,
+                              );
+
+                              Navigator.pop(context);
+                            },
+                            child: const Text("Appliquer"),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  ////////////////////////////////////////////////////////////
 
   ////////////////////////////////////////////////////////////
   /// LOAD
@@ -69,6 +398,7 @@ class _ListeArticlesHorsLigneState extends State<ListeArticlesHorsLignePage> {
 
     setState(() {
       articles = decodedArticles;
+      articlesTemp = articles;
       isLoading = false;
     });
 
@@ -132,6 +462,15 @@ class _ListeArticlesHorsLigneState extends State<ListeArticlesHorsLignePage> {
                       builder: (context) => NewsScraperFormPage(),
                     ),
                   );
+                },
+              ),
+              const SizedBox(height: 20),
+              ListTile(
+                leading: const Icon(Icons.list, color: Colors.deepPurple),
+                title: const Text("Filtrer la liste des articles "),
+                onTap: () {
+                  Navigator.pop(context);
+                  FiltreListeNews();
                 },
               ),
               const SizedBox(height: 20),
