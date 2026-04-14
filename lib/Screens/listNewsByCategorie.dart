@@ -411,15 +411,24 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
 ////////////////////////////////////////////////////////////
         /// 🔥 SPLIT NEW / OLD
 ////////////////////////////////////////////////////////////
-        for (var article in fetched) {
-          if (!seenUrls.contains(article.href)) {
-            article.isNew = true; // 🔥 ajoute champ dans model
-            newItems.add(article);
+        if (seenUrls.isNotEmpty) {
+          for (var article in fetched) {
+            if (!seenUrls.contains(article.href)) {
+              article.isNew = true; // 🔥 ajoute champ dans model
+              newItems.add(article);
 
+              seenUrls.add(article.href); // update session
+            } else {
+              article.isNew = false;
+              oldItems.add(article);
+            }
+          }
+        }
+
+        if (seenUrls.isEmpty) {
+          for (var article in fetched) {
+            newItems.add(article);
             seenUrls.add(article.href); // update session
-          } else {
-            article.isNew = false;
-            oldItems.add(article);
           }
         }
 
@@ -680,7 +689,7 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
                     ////////////////////////////////////////////////////////////
                     /// TAGS
                     ////////////////////////////////////////////////////////////
-                    const Align(
+                    /*   const Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
                         "Tags / Catégories",
@@ -709,7 +718,7 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
                       }).toList(),
                     ),
 
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 20),*/
 
                     ////////////////////////////////////////////////////////////
                     /// BUTTONS
@@ -906,6 +915,10 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
                           ),
                         ),
                       );
+
+                      setState(() {
+                        article.isNew = false;
+                      });
                     },
 
                     ////////////////////////////////////////////////////////////

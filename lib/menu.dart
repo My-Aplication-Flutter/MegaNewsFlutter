@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import './Screens/CategoriesListNewsBySection.dart';
-import './Screens/FavorisArticles.dart';
+import './Screens/SettingsPage.dart';
 import './Models/Section.dart';
 import './Screens/FavorisArticles.dart';
 import './Screens/ArticlesOffLine.dart';
@@ -331,12 +331,12 @@ class _SideMenuState extends State<SideMenu> {
                         onTap: () {
                           setState(() => selectedKey = 'settings');
                           Navigator.pop(context);
-                          /* Navigator.push(
+                          Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (context) => const SettingsPage(),
                             ),
-                          );*/
+                          );
                         },
                       ),
                       _buildSimpleItem(
