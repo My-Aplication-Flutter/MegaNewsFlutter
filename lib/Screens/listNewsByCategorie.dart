@@ -98,6 +98,7 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
   String get likedArticlesKey => 'news_liked_articles_v1';
   String get notInterestedArticlesKey => 'news_not_interested_articles_v1';
   String get favoriteArticlesKey => 'news_favorite_articles_v1';
+  String get sharedFavoritesKey => 'favorites_articles';
   String get hiddenSourcesKey => 'news_hidden_sources_v1';
   // Profil transversal : les intérêts peuvent se construire entre plusieurs thèmes.
   String get relevanceProfileKey => 'news_personalized_profile_v1';
@@ -212,11 +213,40 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
 
   Future<void> _loadExplicitInteractions() async {
     final prefs = await SharedPreferences.getInstance();
+
     _likedArticleUrls.addAll(prefs.getStringList(likedArticlesKey) ?? []);
-    _notInterestedArticleUrls
-        .addAll(prefs.getStringList(notInterestedArticlesKey) ?? []);
-    _favoriteArticleUrls.addAll(prefs.getStringList(favoriteArticlesKey) ?? []);
-    _hiddenSources.addAll(prefs.getStringList(hiddenSourcesKey) ?? []);
+
+    _notInterestedArticleUrls.addAll(
+      prefs.getStringList(notInterestedArticlesKey) ?? [],
+    );
+
+    // Favoris utilisés par le système de recommandation.
+    _favoriteArticleUrls.addAll(
+      prefs.getStringList(favoriteArticlesKey) ?? [],
+    );
+
+    // Favoris partagés avec ArticleDetailPage.
+    final sharedFavorites = prefs.getStringList(sharedFavoritesKey) ?? [];
+
+    for (final item in sharedFavorites) {
+      try {
+        final decoded = jsonDecode(item);
+
+        if (decoded is Map<String, dynamic>) {
+          final url = decoded['url']?.toString().trim() ?? '';
+
+          if (url.isNotEmpty) {
+            _favoriteArticleUrls.add(url);
+          }
+        }
+      } catch (e) {
+        debugPrint('Favori invalide : $e');
+      }
+    }
+
+    _hiddenSources.addAll(
+      prefs.getStringList(hiddenSourcesKey) ?? [],
+    );
   }
 
   Future<void> _persistExplicitInteractions() async {
@@ -316,17 +346,85 @@ class _NewsByCategoryPageState extends State<NewsByCategoryPage> {
 
   Future<void> toggleFavorite(Article article) async {
     final url = article.href.trim();
+
     if (url.isEmpty) return;
+
+    final prefs = await SharedPreferences.getInstance();
+
+    // Récupération des favoris partagés avec ArticleDetailPage.
+    List<String> favorites = prefs.getStringList(sharedFavoritesKey) ?? [];
+
+    final index = favorites.indexWhere((item) {
+      try {
+        final decoded = jsonDecode(item);
+
+        return decoded is Map && decoded['url']?.toString() == url;
+      } catch (e) {
+        return false;
+      }
+    });
+
+    bool isFavorite;
+
+    ////////////////////////////////////////////////////////////
+    /// REMOVE
+    ////////////////////////////////////////////////////////////
+    if (index != -1) {
+      favorites.removeAt(index);
+      isFavorite = false;
+    }
+
+    ////////////////////////////////////////////////////////////
+    /// ADD
+    ////////////////////////////////////////////////////////////
+    else {
+      favorites.add(jsonEncode({
+        'titre': article.titre,
+        'url': article.href,
+        'image': article.image,
+        'theme': widget.themeKey,
+        'provider': article.source,
+      }));
+
+      isFavorite = true;
+    }
+
+    // Sauvegarde des favoris partagés.
+    await prefs.setStringList(sharedFavoritesKey, favorites);
+
+    ////////////////////////////////////////////////////////////
+    /// MISE À JOUR DU PROFIL DE PERSONNALISATION
+    ////////////////////////////////////////////////////////////
+    if (!mounted) return;
+
     setState(() {
-      if (_favoriteArticleUrls.remove(url)) {
-        _applyFeedbackToProfile(article, -1);
-      } else {
+      if (isFavorite) {
         _favoriteArticleUrls.add(url);
         _applyFeedbackToProfile(article, 1);
+      } else {
+        _favoriteArticleUrls.remove(url);
+        _applyFeedbackToProfile(article, -1);
       }
+
       _refreshVisibleArticles();
     });
+
+    // Conservation du système de recommandations existant.
     await _persistExplicitInteractions();
+
+    if (!mounted) return;
+
+    ////////////////////////////////////////////////////////////
+    /// NOTIFICATION
+    ////////////////////////////////////////////////////////////
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isFavorite ? "Ajouté aux favoris ❤️" : "Supprimé des favoris 🗑️",
+        ),
+        duration: const Duration(seconds: 1),
+      ),
+    );
   }
 
   Future<void> hideArticleSource(Article article) async {

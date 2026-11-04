@@ -48,6 +48,10 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
   List<Map<String, String>> chatMessages = [];
   TextEditingController chatController = TextEditingController();
 
+  // ================= RÉSUMÉ IA =================
+  bool isLoadingSummary = false;
+  String? articleSummary;
+
   List<String> models = [];
   String? selectedModel;
   bool isLoadingModels = true;
@@ -362,6 +366,523 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
         isLoadingChat = false;
       });
     }
+  }
+
+  ////////////////////////////////////////////////////////////
+  /// 🔥 RÉSUMER UN ARTICLE AVEC L'IA
+////////////////////////////////////////////////////////////
+
+  Future<void> summarizeArticle() async {
+    if (isLoadingSummary || article == null || selectedModel == null) {
+      return;
+    }
+
+    // Récupération du contenu intégral
+    final articleText = getFullArticleText().trim();
+
+    if (articleText.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Le contenu de l'article est indisponible."),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      isLoadingSummary = true;
+      articleSummary = null;
+    });
+
+    try {
+      ////////////////////////////////////////////////////////////
+      /// 🔥 PROMPT SYSTEM
+      ////////////////////////////////////////////////////////////
+
+      final systemPrompt = {
+        "role": "system",
+        "content": """
+                                      Tu es un assistant spécialisé dans la synthèse d'articles.
+
+                                      Ta mission est de résumer fidèlement le contenu fourni.
+
+                                      Respecte impérativement les consignes suivantes :
+
+                                       1. Identifie le sujet principal de l'article.
+                                       2. Extrais les informations les plus importantes.
+                                       3. Conserve les chiffres, dates, faits et informations significatifs.
+                                       4. Identifie les acteurs et événements importants.
+                                       5. Évite les répétitions et les détails secondaires.
+                                       6. Ne rajoute aucune information qui ne figure pas dans l'article.
+                                       7. Ne déforme pas le sens des informations.
+                                       8. Utilise un français clair, naturel et professionnel.
+
+                                      Structure attendue :
+
+                                          📰 RÉSUMÉ DE L'ARTICLE
+
+                                                 Présente une synthèse concise de l'article en quelques paragraphes.
+
+                                         📌 POINTS CLÉS
+                                                 - Les informations essentielles.
+
+                                         🎯 À RETENIR
+                                                 - La conclusion ou l'information principale à retenir.
+
+                                      Adapte la longueur du résumé à la longueur et à la complexité de l'article.
+                                     """
+      };
+
+      ////////////////////////////////////////////////////////////
+      /// 🔥 MESSAGE UTILISATEUR
+      ////////////////////////////////////////////////////////////
+
+      final userMessage = {
+        "role": "user",
+        "content": """
+                              Titre de l'article :
+                               ${article!.titre}
+
+                               Contenu intégral :
+                                $articleText
+
+                                Résume cet article en respectant les instructions précédentes.
+                              """
+      };
+
+      ////////////////////////////////////////////////////////////
+      /// 🔥 APPEL API OLLAMA CLOUD
+      ////////////////////////////////////////////////////////////
+
+      final response = await http.post(
+        Uri.parse(
+          'https://backend-node-js-mega-news-mobile-six.vercel.app/api/gestion_app/chat_ollama_cloud',
+        ),
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: json.encode({
+          "messages": [
+            systemPrompt,
+            userMessage,
+          ],
+          "model": selectedModel,
+        }),
+      );
+
+      ////////////////////////////////////////////////////////////
+      /// 🔥 TRAITEMENT RÉPONSE
+      ////////////////////////////////////////////////////////////
+
+      if (response.statusCode != 200) {
+        throw Exception("Erreur API : ${response.statusCode}");
+      }
+
+      final decoded = json.decode(response.body);
+
+      final reply = decoded["message"]?["content"];
+
+      if (reply == null || reply.toString().trim().isEmpty) {
+        throw Exception("Réponse IA vide");
+      }
+
+      ////////////////////////////////////////////////////////////
+      /// 🔥 ENREGISTREMENT DU RÉSUMÉ
+      ////////////////////////////////////////////////////////////
+
+      if (!mounted) return;
+
+      setState(() {
+        articleSummary = reply.toString().trim();
+      });
+
+      ////////////////////////////////////////////////////////////
+      /// 🔥 AFFICHAGE DU RÉSUMÉ
+      ////////////////////////////////////////////////////////////
+
+      openSummaryModal();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Erreur lors du résumé : $e"),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoadingSummary = false;
+        });
+      }
+    }
+  }
+
+  ////////////////////////////////////////////////////////////
+  /// 🔥 MODAL RÉSUMÉ ARTICLE
+////////////////////////////////////////////////////////////
+
+  void openSummaryModal() {
+    if (articleSummary == null) return;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (modalContext) {
+        return Container(
+          height: MediaQuery.of(modalContext).size.height * 0.80,
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(25),
+            ),
+          ),
+          child: Column(
+            children: [
+              ////////////////////////////////////////////////////
+              /// HEADER
+              ////////////////////////////////////////////////////
+
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.auto_awesome,
+                      color: Colors.deepPurple,
+                      size: 26,
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        "Résumé intelligent",
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(modalContext),
+                    ),
+                  ],
+                ),
+              ),
+
+              const Divider(height: 1),
+
+              ////////////////////////////////////////////////////
+              /// TITRE ARTICLE
+              ////////////////////////////////////////////////////
+
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.deepPurple.withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        "ARTICLE ANALYSÉ",
+                        style: TextStyle(
+                          color: Colors.deepPurple,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        article?.titre ?? widget.titre,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              ////////////////////////////////////////////////////
+              /// CONTENU RÉSUMÉ
+              ////////////////////////////////////////////////////
+
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
+                  child: SelectableText(
+                    articleSummary ?? "",
+                    style: const TextStyle(
+                      fontSize: 15,
+                      height: 1.7,
+                      color: Colors.black87,
+                    ),
+                  ),
+                ),
+              ),
+
+              ////////////////////////////////////////////////////
+              /// ACTIONS
+              ////////////////////////////////////////////////////
+
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Clipboard.setData(
+                              ClipboardData(
+                                text: articleSummary ?? "",
+                              ),
+                            );
+
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text("Résumé copié 📋"),
+                                duration: Duration(seconds: 1),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.copy),
+                          label: const Text("Copier"),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.deepPurple,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () {
+                            Navigator.pop(modalContext);
+                          },
+                          icon: const Icon(Icons.check),
+                          label: const Text("Terminer"),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  ////////////////////////////////////////////////////////////
+  /// 🔥 MODAL SÉLECTION DU MODÈLE IA POUR LE RÉSUMÉ
+////////////////////////////////////////////////////////////
+
+  void openSummaryModelModal() {
+    if (isLoadingSummary || isLoadingModels) return;
+
+    if (models.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Aucun modèle IA disponible."),
+        ),
+      );
+      return;
+    }
+
+    String? tempSelectedModel = selectedModel;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (modalContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Container(
+              padding: const EdgeInsets.all(20),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(25),
+                ),
+              ),
+              child: SafeArea(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ////////////////////////////////////////////////////
+                    /// HEADER
+                    ////////////////////////////////////////////////////
+
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.auto_awesome,
+                          color: Colors.deepPurple,
+                          size: 26,
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            "Résumer avec l'IA",
+                            style: TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(modalContext),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 8),
+
+                    Text(
+                      "Sélectionnez le modèle qui sera utilisé "
+                      "pour analyser et résumer cet article.",
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 14,
+                        height: 1.5,
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    ////////////////////////////////////////////////////
+                    /// LISTE DES MODÈLES
+                    ////////////////////////////////////////////////////
+
+                    const Text(
+                      "Modèle IA",
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.grey.shade300,
+                        ),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: models.contains(tempSelectedModel)
+                              ? tempSelectedModel
+                              : models.first,
+                          isExpanded: true,
+                          icon: const Icon(
+                            Icons.keyboard_arrow_down,
+                            color: Colors.deepPurple,
+                          ),
+                          items: models.map((model) {
+                            return DropdownMenuItem<String>(
+                              value: model,
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.smart_toy,
+                                    size: 20,
+                                    color: Colors.deepPurple,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      model,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (value) {
+                            setModalState(() {
+                              tempSelectedModel = value;
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    ////////////////////////////////////////////////////
+                    /// BOUTON GENERER
+                    ////////////////////////////////////////////////////
+
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.deepPurple,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 15,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: tempSelectedModel == null
+                            ? null
+                            : () async {
+                                // Enregistrer le modèle sélectionné
+                                setState(() {
+                                  selectedModel = tempSelectedModel;
+                                });
+
+                                Navigator.pop(modalContext);
+
+                                // Générer le résumé
+                                await summarizeArticle();
+                              },
+                        icon: const Icon(Icons.auto_awesome),
+                        label: const Text(
+                          "Générer le résumé",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 10),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   // ================= MODAL =================
@@ -879,11 +1400,15 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: article!.childrenDom.map<Widget>((item) {
           switch (item['balise']) {
+            ////////////////////////////////////////////////////////////
+            /// TITRE H2
+            ////////////////////////////////////////////////////////////
+
             case 'h2':
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Text(
-                  item['content'],
+                  item['content'] ?? '',
                   style: TextStyle(
                     fontSize: 20 * fontScale,
                     fontWeight: FontWeight.bold,
@@ -891,12 +1416,102 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
                 ),
               );
 
+            ////////////////////////////////////////////////////////////
+            /// IMAGE
+            ////////////////////////////////////////////////////////////
+
+            case 'img':
+              final imageUrl = item['content']?.toString() ?? '';
+              final altText = item['altContent']?.toString() ?? '';
+
+              if (imageUrl.isEmpty) {
+                return const SizedBox.shrink();
+              }
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        imageUrl,
+                        width: double.infinity,
+                        fit: BoxFit.contain,
+                        loadingBuilder: (context, child, loadingProgress) {
+                          if (loadingProgress == null) {
+                            return child;
+                          }
+
+                          return Container(
+                            width: double.infinity,
+                            height: 200,
+                            color: Colors.grey.shade100,
+                            alignment: Alignment.center,
+                            child: const CircularProgressIndicator(
+                              color: Colors.deepPurple,
+                            ),
+                          );
+                        },
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            width: double.infinity,
+                            height: 180,
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade100,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.broken_image_outlined,
+                                  size: 45,
+                                  color: Colors.grey,
+                                ),
+                                SizedBox(height: 8),
+                                Text(
+                                  "Image indisponible",
+                                  style: TextStyle(color: Colors.grey),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+
+                    ////////////////////////////////////////////////////
+                    /// DESCRIPTION IMAGE (ALT)
+                    ////////////////////////////////////////////////////
+
+                    if (altText.trim().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          altText,
+                          style: TextStyle(
+                            fontSize: 12 * fontScale,
+                            color: Colors.grey.shade600,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+
+            ////////////////////////////////////////////////////////////
+            /// PARAGRAPHE
+            ////////////////////////////////////////////////////////////
+
             case 'p':
             default:
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  item['content'],
+                  item['content'] ?? '',
                   style: TextStyle(
                     fontSize: 15 * fontScale,
                     height: 1.5,
@@ -930,16 +1545,19 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
             onPressed: openActionMenu,
           ),
           IconButton(
+            tooltip: "ChatBot",
             icon: const Icon(Icons.smart_toy),
             color: Colors.white,
             onPressed: openChatModal,
           ),
           IconButton(
+            tooltip: "rafraîchir le contenu de l'article",
             icon: const Icon(Icons.refresh),
             color: Colors.white,
             onPressed: fetchArticle,
           ),
           IconButton(
+            tooltip: "Favoris l'article",
             icon: Icon(
               isFavorite ? Icons.favorite : Icons.favorite_border,
               color: Colors.red,
@@ -947,6 +1565,7 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
             onPressed: toggleFavorite,
           ),
           IconButton(
+            tooltip: "Translation l'article avec GoogleTranslate",
             icon: const Icon(Icons.translate),
             color: Colors.white,
             onPressed: selectedText == null
@@ -954,6 +1573,33 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
                 : () async {
                     await openGoogleTranslate(selectedText!);
                   },
+          ),
+          ////////////////////////////////////////////////////////////
+          /// 🔥 RÉSUMÉ IA
+          ////////////////////////////////////////////////////////////
+
+          ////////////////////////////////////////////////////////////
+          /// 🔥 RÉSUMÉ INTELLIGENT IA
+////////////////////////////////////////////////////////////
+
+          IconButton(
+            tooltip: "Résumer l'article avec l'IA",
+            icon: isLoadingSummary
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(
+                    Icons.auto_awesome,
+                    color: Colors.white,
+                  ),
+            onPressed: isLoadingSummary || isLoading || article == null
+                ? null
+                : openSummaryModelModal,
           ),
         ],
       ),

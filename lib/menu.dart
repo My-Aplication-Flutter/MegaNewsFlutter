@@ -201,7 +201,19 @@ class _SideMenuState extends State<SideMenu> {
                     selected: selectedKey == 'home',
                     onTap: () {
                       setState(() => selectedKey = 'home');
-                      Navigator.pop(context);
+
+                      final navigator = Navigator.of(context);
+
+                      // Fermer le menu latéral
+                      navigator.pop();
+
+                      // Revenir à la page principale
+                      navigator.pushAndRemoveUntil(
+                        MaterialPageRoute(
+                          builder: (context) => const HomePage(),
+                        ),
+                        (route) => false,
+                      );
                     },
                   ),
                   const SizedBox(height: 8),

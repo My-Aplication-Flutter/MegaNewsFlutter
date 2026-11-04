@@ -28,6 +28,17 @@ class _NewsScraperFormPageState extends State<NewsScraperFormPage> {
   bool isLoadingProviders = false;
   bool isLoadingArticles = false;
 
+  // Progression du scraping
+  int totalArticles = 0;
+  int processedArticles = 0;
+  int savedArticles = 0;
+  int failedArticles = 0;
+  String scrapingStatus = '';
+
+  double get scrapingProgress => totalArticles == 0
+      ? 0
+      : (processedArticles / totalArticles).clamp(0.0, 1.0).toDouble();
+
   int currentPage = 1;
   final TextEditingController pageController = TextEditingController(text: "1");
 
@@ -87,20 +98,31 @@ class _NewsScraperFormPageState extends State<NewsScraperFormPage> {
   /// PIPELINE SEQUENTIEL
   ////////////////////////////////////////////////////////////
   Future<void> startScraping() async {
+    if (isLoadingArticles) return;
+
     if (selectedSection == null ||
         selectedTheme == null ||
-        selectedProvider == null) return;
+        selectedProvider == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Veuillez sélectionner une section, un thème et une source.'),
+        ),
+      );
+      return;
+    }
 
     setState(() {
       isLoadingArticles = true;
       articles = [];
+      totalArticles = 0;
+      processedArticles = 0;
+      savedArticles = 0;
+      failedArticles = 0;
+      scrapingStatus = 'Récupération de la liste des articles...';
     });
 
     try {
-      ////////////////////////////////////////////////////////////
-      /// STEP 1 : FETCH ARTICLES
-      ////////////////////////////////////////////////////////////
-
       print("📡 CALL API fetchArticlesByProvider");
       print("➡️ section: $selectedSection");
       print("➡️ theme: $selectedTheme");
@@ -108,68 +130,65 @@ class _NewsScraperFormPageState extends State<NewsScraperFormPage> {
       print("➡️ page: $currentPage");
 
       final newsList = await ApiService.fetchArticlesByProvider(
-          sectionKey: selectedSection!,
-          themeKey: selectedTheme!,
-          provider: selectedProvider!,
-          currentPage: currentPage);
+        sectionKey: selectedSection!,
+        themeKey: selectedTheme!,
+        provider: selectedProvider!,
+        currentPage: currentPage,
+      );
 
-      print("✅ RESULT API:");
-      // print(newsList);
       print("📊 Nombre d'articles: ${newsList.length}");
 
-      /*  for (var article in newsList) {
-        print("📰 Article:");
-        print("title: ${article['titre']}");
-        print("subtitle: ${article['subtitle']}");
-        print("title: ${article['titre']}");
-        print("image: ${article['image']}");
-        print("source: ${article['source']}");
-        print("href: ${article['href']}");
-      }*/
+      if (!mounted) return;
+      setState(() {
+        totalArticles = newsList.length;
+        scrapingStatus = newsList.isEmpty
+            ? 'Aucun article trouvé.'
+            : 'Préparation du téléchargement...';
+      });
 
-      fetchAndSaveArticles(newsList);
+      if (newsList.isEmpty) return;
 
-      ////////////////////////////////////////////////////////////
-      /// STEP 2 : FETCH DETAILS SEQUENTIELLEMENT
-      ////////////////////////////////////////////////////////////
-      /*  List<Map<String, dynamic>> fullArticles = [];
-
-      for (var article in newsList) {
-        final details = await ApiService.fetchArticle(
-          url: article['href'],
-          theme: selectedTheme!,
-          provider: selectedProvider!,
+      await fetchAndSaveArticles(newsList);
+    } catch (e) {
+      print("Erreur scraping: $e");
+      if (mounted) {
+        setState(() {
+          scrapingStatus = 'Erreur lors du scraping : $e';
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur lors du scraping : $e')),
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoadingArticles = false;
+          if (totalArticles > 0 && processedArticles == totalArticles) {
+            scrapingStatus = 'Scraping terminé.';
+          }
+        });
+      }
+    }
+  }
 
-        fullArticles.add({
-          ...article,
-          "details": details,
+  Future<void> fetchAndSaveArticles(List newsList) async {
+    final prefs = await SharedPreferences.getInstance();
+    final storedArticles = prefs.getStringList(offlineKey) ?? [];
+    final fullArticles = <Map<String, dynamic>>[];
+
+    for (var article in newsList) {
+      final articleTitle =
+          (article['titre'] ?? article['title'] ?? 'Article').toString();
+
+      if (mounted) {
+        setState(() {
+          scrapingStatus = 'Traitement : $articleTitle';
         });
       }
 
-      setState(() {
-        articles = fullArticles;
-      }); */
-    } catch (e) {
-      print("Erreur scraping: $e");
-    }
-
-    setState(() {
-      isLoadingArticles = false;
-    });
-  }
-
-  fetchAndSaveArticles(List newsList) async {
-    final prefs = await SharedPreferences.getInstance();
-    List<String> storedArticles = prefs.getStringList(offlineKey) ?? [];
-    List<Map<String, dynamic>> fullArticles = [];
-    for (var article in newsList) {
       try {
-        //////////////////////////////////////////////////////////// /// ⏸️ PAUSE ENTRE CHAQUE API ////////////////////////////////////////////////////////////
-
+        // Petite pause entre les appels API
         await Future.delayed(const Duration(milliseconds: 2000));
-
-        //////////////////////////////////////////////////////////// /// FETCH DETAILS ////////////////////////////////////////////////////////////
 
         final details = await ApiService.fetchArticle(
           url: article['href'],
@@ -177,62 +196,86 @@ class _NewsScraperFormPageState extends State<NewsScraperFormPage> {
           provider: selectedProvider!,
         );
 
-        final imageUrl = details.image; // adapte si autre champ
-        final localImagePath = await cacheImage(imageUrl);
+        final imageUrl = details.image;
+        String? localImagePath;
+        if (imageUrl != null && imageUrl.toString().trim().isNotEmpty) {
+          try {
+            localImagePath = await cacheImage(imageUrl.toString());
+          } catch (imageError) {
+            // L'échec du cache image ne doit pas empêcher la sauvegarde du texte.
+            print('⚠️ Image non mise en cache : $imageError');
+          }
+        }
 
         final fullArticle = {
           ...Map<String, dynamic>.from(article),
-          "details": details.toJson(),
-          "image_local": localImagePath, // 🔥 clé importante
+          'theme': selectedTheme,
+          'categorie': selectedTheme,
+          'section': selectedSection,
+          'provider': selectedProvider,
+          'source': selectedProvider,
+          'details': details.toJson(),
+          if (localImagePath != null) 'image_local': localImagePath,
         };
 
         fullArticles.add(fullArticle);
 
-        //////////////////////////////////////////////////////////// /// 💾 CHECK SI EXISTE (ANTI DOUBLON) ////////////////////////////////////////////////////////////
-
-        final exists = storedArticles.any((item) {
-          final decoded = jsonDecode(item);
-          return decoded['href'] == article['href'];
+        // Recherche du doublon par URL ; mise à jour si déjà enregistré.
+        final existingIndex = storedArticles.indexWhere((item) {
+          try {
+            final decoded = jsonDecode(item);
+            return decoded is Map && decoded['href'] == article['href'];
+          } catch (_) {
+            return false;
+          }
         });
 
-        //////////////////////////////////////////////////////////// /// 💾 SAVE SI PAS EXISTANT ////////////////////////////////////////////////////////////
-
-        if (!exists) {
+        if (existingIndex == -1) {
           storedArticles.add(jsonEncode(fullArticle));
-          print("💾 Ajouté offline: ${article['href']}");
         } else {
-          print("⚠️ Déjà existant: ${article['href']}");
+          storedArticles[existingIndex] = jsonEncode(fullArticle);
         }
-        //////////////////////////////////////////////////////////// /// DEBUG ////////////////////////////////////////////////////////////
-        print("✅ Article ajouté: ${article['titre']}");
+
+        savedArticles++;
+        print('✅ Article traité : $articleTitle');
       } catch (e) {
-        print("❌ Erreur article: $e");
+        failedArticles++;
+        print('❌ Erreur article $articleTitle : $e');
+      } finally {
+        processedArticles++;
+        if (mounted) {
+          setState(() {
+            scrapingStatus = 'Article $processedArticles/$totalArticles traité';
+          });
+        }
       }
     }
 
-    ////////////////////////////////////////////////////////////
-    /// SAVE FINAL
-    ////////////////////////////////////////////////////////////
+    // Sauvegarde de la liste complète dans SharedPreferences.
     await prefs.setStringList(offlineKey, storedArticles);
 
-    ////////////////////////////////////////////////////////////
-    /// UI UPDATE
-    ////////////////////////////////////////////////////////////
     if (!mounted) return;
 
     setState(() {
       articles = fullArticles;
+      scrapingStatus =
+          'Terminé : $savedArticles réussi(s), $failedArticles erreur(s).';
     });
 
-    ////////////////////////////////////////////////////////////
-    /// MESSAGE
-    ////////////////////////////////////////////////////////////
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("Articles sauvegardés hors ligne ✅"),
-        duration: Duration(seconds: 2),
+      SnackBar(
+        content: Text(
+          'Scraping terminé : $savedArticles/${totalArticles} article(s) traité(s).',
+        ),
+        duration: const Duration(seconds: 3),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    pageController.dispose();
+    super.dispose();
   }
 
   ////////////////////////////////////////////////////////////
@@ -343,10 +386,99 @@ class _NewsScraperFormPageState extends State<NewsScraperFormPage> {
             ////////////////////////////////////////////////////////////
             /// BUTTON
             ////////////////////////////////////////////////////////////
-            ElevatedButton(
-              onPressed: startScraping,
-              child: const Text("🚀 Démarrer récupération"),
+            ElevatedButton.icon(
+              onPressed: isLoadingArticles ? null : startScraping,
+              icon: Icon(isLoadingArticles
+                  ? Icons.hourglass_top
+                  : Icons.cloud_download),
+              label: Text(
+                isLoadingArticles
+                    ? 'Scraping en cours...'
+                    : '🚀 Démarrer récupération',
+              ),
             ),
+
+            // Barre de progression et état détaillé du scraping.
+            if (isLoadingArticles || totalArticles > 0) ...[
+              const SizedBox(height: 14),
+              Card(
+                elevation: 1,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.downloading,
+                              color: Colors.deepPurple),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Progression du scraping',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          Text(
+                            totalArticles == 0
+                                ? '...'
+                                : '${(scrapingProgress * 100).round()}%',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.deepPurple,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      LinearProgressIndicator(
+                        value: totalArticles == 0 ? null : scrapingProgress,
+                        minHeight: 8,
+                        borderRadius: BorderRadius.circular(8),
+                        backgroundColor: Colors.deepPurple.withOpacity(0.12),
+                        color: Colors.deepPurple,
+                      ),
+                      const SizedBox(height: 9),
+                      Text(
+                        totalArticles == 0
+                            ? scrapingStatus
+                            : '$processedArticles / $totalArticles articles traités',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      if (scrapingStatus.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          scrapingStatus,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade700,
+                          ),
+                        ),
+                      ],
+                      if (totalArticles > 0) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Text('Réussis : $savedArticles',
+                                style: const TextStyle(
+                                    fontSize: 11, color: Colors.green)),
+                            const SizedBox(width: 14),
+                            Text('Erreurs : $failedArticles',
+                                style: const TextStyle(
+                                    fontSize: 11, color: Colors.red)),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
 
             const SizedBox(height: 20),
 
