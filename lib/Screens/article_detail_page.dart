@@ -332,7 +332,7 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
       ////////////////////////////////////////////////////////////
       final response = await http.post(
         Uri.parse(
-          'https://backend-node-js-mega-news-mobile-six.vercel.app/api/gestion_app/chat_ollama_cloud',
+          'https://backend-node-js-mega-news-mobile-six.vercel.app/api/gestion_app/chat_bot_llm',
         ),
         headers: {'Content-Type': 'application/json'},
         body: json.encode({
@@ -343,7 +343,18 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
 
       final decoded = json.decode(response.body);
 
-      final reply = decoded["message"]?["content"] ?? "Erreur réponse IA";
+      final String provider =
+          (decoded['provider'] ?? '').toString().toLowerCase();
+
+      dynamic reply;
+
+      if (provider == 'groq' || provider == 'gemeni') {
+        // Groq / Gemini : content est déjà présent dans la réponse.
+        reply = decoded['content'];
+      } else if (provider == 'ollama cloud') {
+        // OllamaCloud : content est dans message.content.
+        reply = decoded['message']?['content'];
+      }
 
       ////////////////////////////////////////////////////////////
       /// 🔥 AJOUT RÉPONSE IA
@@ -456,7 +467,7 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
 
       final response = await http.post(
         Uri.parse(
-          'https://backend-node-js-mega-news-mobile-six.vercel.app/api/gestion_app/chat_ollama_cloud',
+          'https://backend-node-js-mega-news-mobile-six.vercel.app/api/gestion_app/chat_bot_llm',
         ),
         headers: {
           'Content-Type': 'application/json',
@@ -480,7 +491,18 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
 
       final decoded = json.decode(response.body);
 
-      final reply = decoded["message"]?["content"];
+      final String provider =
+          (decoded['provider'] ?? '').toString().toLowerCase();
+
+      dynamic reply;
+
+      if (provider == 'groq' || provider == 'gemeni') {
+        // Groq / Gemini : content est déjà présent dans la réponse.
+        reply = decoded['content'];
+      } else if (provider == 'ollama cloud') {
+        // OllamaCloud : content est dans message.content.
+        reply = decoded['message']?['content'];
+      }
 
       if (reply == null || reply.toString().trim().isEmpty) {
         throw Exception("Réponse IA vide");
