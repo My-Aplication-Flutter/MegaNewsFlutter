@@ -7,6 +7,7 @@ import './Screens/SettingsPage.dart';
 import './Models/Section.dart';
 import './Screens/FavorisArticles.dart';
 import './Screens/ArticlesOffLine.dart';
+import './Screens/ProviderHealthMonitorPage.dart';
 import './Providers/app_settings.dart';
 import './main.dart';
 
@@ -291,6 +292,32 @@ class _SideMenuState extends State<SideMenu> {
                           loadFavoritesCount();
                         },
                       ),
+                      _buildSimpleItem(
+                        context,
+                        icon: Icons.favorite_rounded,
+                        color: const Color(0xFFEC4899),
+                        title: 'Provider Health Monitor',
+                        subtitle: 'Provider Health Monitor',
+                        badge: favoritesCount > 0
+                            ? favoritesCount.toString()
+                            : null,
+                        selected: selectedKey == 'favorites',
+                        onTap: () async {
+                          setState(() => selectedKey = 'favorites');
+                          Navigator.pop(context);
+
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const ProviderHealthMonitorPage(),
+                            ),
+                          );
+
+                          // 🔥 refresh après retour
+                          loadFavoritesCount();
+                        },
+                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -402,7 +429,7 @@ class _SideMenuState extends State<SideMenu> {
                     children: [
                       _buildPreferencesBlock(context),
                     ],
-                  )
+                  ),
                 ],
               ),
             ),
