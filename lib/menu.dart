@@ -8,8 +8,10 @@ import './Models/Section.dart';
 import './Screens/FavorisArticles.dart';
 import './Screens/ArticlesOffLine.dart';
 import './Screens/ProviderHealthMonitorPage.dart';
+import './Screens/ResumeArticlesLLMPage.dart';
 import './Providers/app_settings.dart';
 import './main.dart';
+import './Screens/AudioPlayerPage.dart';
 
 final List<Section> sections = [
   Section(
@@ -294,8 +296,8 @@ class _SideMenuState extends State<SideMenu> {
                       ),
                       _buildSimpleItem(
                         context,
-                        icon: Icons.favorite_rounded,
-                        color: const Color(0xFFEC4899),
+                        icon: Icons.monitor_heart_rounded,
+                        color: const Color(0xFF0EA5E9),
                         title: 'Provider Health Monitor',
                         subtitle: 'Provider Health Monitor',
                         badge: favoritesCount > 0
@@ -316,6 +318,48 @@ class _SideMenuState extends State<SideMenu> {
 
                           // 🔥 refresh après retour
                           loadFavoritesCount();
+                        },
+                      ),
+                      _buildSimpleItem(
+                        context,
+                        icon: Icons.summarize_rounded,
+                        color: const Color(0xFF8B5CF6),
+                        title: 'Résumé des articles (IA)',
+                        subtitle: 'Résumé des articles (IA)',
+                        selected: selectedKey == 'favorites',
+                        onTap: () async {
+                          Navigator.pop(context);
+
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const ResumesArticlesLlmPage(),
+                            ),
+                          );
+
+                          // 🔥 refresh après retour
+                          loadFavoritesCount();
+                        },
+                      ),
+                      _buildSimpleItem(
+                        context,
+                        icon: Icons.headphones_rounded,
+                        color: const Color(0xFF0F766E),
+                        title: 'Lecteur audio',
+                        subtitle: 'Musique en arrière-plan',
+                        selected: selectedKey == 'audio',
+                        onTap: () {
+                          setState(() => selectedKey = 'audio');
+
+                          Navigator.pop(context);
+
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const AudioPlayerPage(),
+                            ),
+                          );
                         },
                       ),
                     ],
